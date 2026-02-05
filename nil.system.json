@@ -1,0 +1,5 @@
+{
+  "name": "@node-in-layers/geo",
+  "description": "A geographical library for Node In Layer Systems",
+  "isPackage": true
+}
