@@ -15,7 +15,7 @@ export const create = (
   ): Promise<OrmSearchResult<T>> => {
     const boundingBox = boundingBoxFromPolygon(polygon)
     const results = await context.services[
-      GeoNamespace.core
+      GeoNamespace.Core
     ].queryBoundingBoxOfGeoModels(model, boundingBox)
     const asObjs: ReadonlyArray<T> = await asyncMap(
       results.instances,

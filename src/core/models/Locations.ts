@@ -1,10 +1,11 @@
 import {
   DatetimeProperty,
   LastModifiedDateProperty,
+  ObjectProperty,
   TextProperty,
 } from 'functional-models'
 import { ModelProps } from '@node-in-layers/core'
-import { Location } from '../types.js'
+import { Location, Metadata } from '../types.js'
 import {
   getModelIdProperty,
   getForeignKeyProperty,
@@ -19,29 +20,29 @@ export const create = ({ context, Model, getModel }: ModelProps<GeoConfig>) => {
   return Model<Location>({
     pluralName: 'Locations',
     singularName: 'Location',
-    namespace: GeoNamespace.core,
+    namespace: GeoNamespace.Core,
     primaryKeyName: 'id',
     properties: {
       id: getModelIdProperty(context)({ required: true }),
       name: TextProperty({ required: true }),
       postalCodeId: getForeignKeyProperty(
         context,
-        getModel(GeoNamespace.core, 'PostalCodes'),
+        getModel(GeoNamespace.Core, 'PostalCodes'),
         { required: true }
       ),
       cityId: getForeignKeyProperty(
         context,
-        getModel(GeoNamespace.core, 'Cities'),
+        getModel(GeoNamespace.Core, 'Cities'),
         { required: true }
       ),
       stateProvinceId: getForeignKeyProperty(
         context,
-        getModel(GeoNamespace.core, 'StateProvinces'),
+        getModel(GeoNamespace.Core, 'StateProvinces'),
         { required: true }
       ),
       countryId: getForeignKeyProperty(
         context,
-        getModel(GeoNamespace.core, 'Countries'),
+        getModel(GeoNamespace.Core, 'Countries'),
         { required: true }
       ),
       lat: LatProperty(),
@@ -52,6 +53,7 @@ export const create = ({ context, Model, getModel }: ModelProps<GeoConfig>) => {
       city: TextProperty(),
       stateProvince: TextProperty(),
       country: TextProperty(),
+      metadata: ObjectProperty<Metadata>(),
       createdAt: DatetimeProperty({ autoNow: true }),
       updatedAt: LastModifiedDateProperty({ autoNow: true }),
     },

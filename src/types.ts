@@ -2,8 +2,8 @@ import { PropertyType } from 'functional-models'
 import { Config } from '@node-in-layers/core'
 
 export enum GeoNamespace {
-  core = '@node-in-layers/geo',
-  measurements = '@node-in-layers/geo/measurements',
+  Core = '@node-in-layers/geo',
+  Measurements = '@node-in-layers/geo/measurements',
 }
 
 export type GeoConfigProps = Readonly<{

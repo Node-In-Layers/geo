@@ -21,7 +21,7 @@ import { GeoConfig, GeoNamespace, ForeignKeyDataType } from './types.js'
 
 export const getModelIdProperty = (context: CommonContext<GeoConfig>) => {
   const dataType =
-    context.config[GeoNamespace.core].modelIdPropertyType ||
+    context.config[GeoNamespace.Core].modelIdPropertyType ||
     PropertyType.UniqueId
   switch (dataType) {
     case PropertyType.Integer:
@@ -41,7 +41,7 @@ const _getForeignKeyDataType = (
   context: CommonContext<GeoConfig>
 ): ForeignKeyDataType => {
   const dataType =
-    context.config[GeoNamespace.core].modelIdPropertyType ||
+    context.config[GeoNamespace.Core].modelIdPropertyType ||
     PropertyType.UniqueId
   switch (dataType) {
     case PropertyType.Integer:

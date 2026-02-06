@@ -18,7 +18,7 @@ export const create = ({ context, Model }: ModelProps<GeoConfig>) => {
   return Model<Country>({
     pluralName: 'Countries',
     singularName: 'Country',
-    namespace: GeoNamespace.core,
+    namespace: GeoNamespace.Core,
     primaryKeyName: 'id',
     properties: {
       id: getModelIdProperty(context)({ required: true }),

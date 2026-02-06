@@ -60,11 +60,11 @@ export type MeasurementsServices = Readonly<{
 }>
 
 export type MeasurementsServicesLayer = Readonly<{
-  [GeoNamespace.measurements]: MeasurementsServices
+  [GeoNamespace.Measurements]: MeasurementsServices
 }>
 
 export type MeasurementsFeatures = Readonly<Record<string, unknown>>
 
 export type MeasurementsFeaturesLayer = Readonly<{
-  [GeoNamespace.measurements]: MeasurementsFeatures
+  [GeoNamespace.Measurements]: MeasurementsFeatures
 }>

@@ -1,5 +1,6 @@
-import { OrmModel, OrmSearchResult, PrimaryKeyType } from 'functional-models'
+import { JsonAble, OrmModel, OrmSearchResult, PrimaryKeyType } from 'functional-models'
 import { GeoNamespace } from '../types.js'
+import { ModelCrudsFunctions } from '@node-in-layers/core'
 
 /** Base 10 for coordinate scaling (latInt/lonInt = degrees × 10^GEO_DECIMAL_PLACES). */
 const _GEO_SCALE_BASE = 10
@@ -166,6 +167,8 @@ export type PostalCode = GeoModel &
     countryId: PrimaryKeyType
   }>
 
+export type Metadata = Readonly<Record<string, JsonAble>>
+
 /**
  * A named location.
  * Has Foreign keys to related models for denormalization and ease of querying.
@@ -181,6 +184,7 @@ export type Location = GeoModel &
     city?: string
     stateProvince?: string
     country?: string
+    metadata?: Metadata
   }>
 
 /** Bounding box: lat and lon bounds as CoordComponents (Lat/Lon), not raw numbers. */
@@ -205,11 +209,28 @@ export type GeoCoreServices = Readonly<{
 }>
 
 export type GeoCoreServicesLayer = Readonly<{
-  [GeoNamespace.core]: GeoCoreServices
-}>
+  [GeoNamespace.Core]: GeoCoreServices
+}> & {
+  cruds: {
+    countries: ModelCrudsFunctions<Country>,
+    stateProvinces: ModelCrudsFunctions<StateProvince>,
+    cities: ModelCrudsFunctions<City>,
+    postalCodes: ModelCrudsFunctions<PostalCode>,
+    locations: ModelCrudsFunctions<Location>,
+  }
+}
 
-export type GeoCoreFeatures = Readonly<Record<string, unknown>>
+export type GeoCoreFeatures = Readonly<Record<string, object>>
 
 export type GeoCoreFeaturesLayer = Readonly<{
-  [GeoNamespace.core]: GeoCoreFeatures
-}>
+  [GeoNamespace.Core]: GeoCoreFeatures
+}> & {
+  cruds: {
+    countries: ModelCrudsFunctions<Country>,
+    stateProvinces: ModelCrudsFunctions<StateProvince>,
+    cities: ModelCrudsFunctions<City>,
+    postalCodes: ModelCrudsFunctions<PostalCode>,
+    locations: ModelCrudsFunctions<Location>,
+  }
+}
+

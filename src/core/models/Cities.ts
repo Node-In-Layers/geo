@@ -19,19 +19,19 @@ export const create = ({ context, Model, getModel }: ModelProps<GeoConfig>) => {
   return Model<City>({
     pluralName: 'Cities',
     singularName: 'City',
-    namespace: GeoNamespace.core,
+    namespace: GeoNamespace.Core,
     primaryKeyName: 'id',
     properties: {
       id: getModelIdProperty(context)({ required: true }),
       name: TextProperty({ required: true }),
       stateProvinceId: getForeignKeyProperty(
         context,
-        getModel(GeoNamespace.core, 'StateProvinces'),
+        getModel(GeoNamespace.Core, 'StateProvinces'),
         { required: true }
       ),
       countryId: getForeignKeyProperty(
         context,
-        getModel(GeoNamespace.core, 'Countries'),
+        getModel(GeoNamespace.Core, 'Countries'),
         { required: true }
       ),
       lat: LatProperty(),
