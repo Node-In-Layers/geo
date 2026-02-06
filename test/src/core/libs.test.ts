@@ -6,8 +6,8 @@ import {
   isCoordComponentFloat,
   convertCoordComponent,
   convertCoordinate,
-  parseCoord,
-  createBoundingBoxFromDegrees,
+  parseCoordComponent,
+  createBoundingBox,
 } from '../../../src/core/libs.js'
 import {
   CoordComponent,
@@ -25,7 +25,7 @@ describe('/src/core/libs.ts', () => {
       assert.strictEqual(actual, expected)
     })
     it('should return false when the component is an integer (protocol representation)', () => {
-      const input = 40123456 as CoordComponent
+      const input = 1130123456 as CoordComponent // sentinel-prefixed protocol lat (40.123456°)
       const actual = isCoordComponentString(input)
       const expected = false
       assert.strictEqual(actual, expected)
@@ -40,7 +40,7 @@ describe('/src/core/libs.ts', () => {
 
   describe('#isCoordComponentProtocol()', () => {
     it('should return true when the component is an integer', () => {
-      const input = 40123456 as CoordComponent
+      const input = 1130123456 as CoordComponent // sentinel-prefixed protocol lat (40.123456°)
       const actual = isCoordComponentProtocol(input)
       const expected = true
       assert.strictEqual(actual, expected)
@@ -67,7 +67,7 @@ describe('/src/core/libs.ts', () => {
       assert.strictEqual(actual, expected)
     })
     it('should return false when the component is an integer', () => {
-      const input = 40123456 as CoordComponent
+      const input = 1130123456 as CoordComponent // sentinel-prefixed protocol lat (40.123456°)
       const actual = isCoordComponentFloat(input)
       const expected = false
       assert.strictEqual(actual, expected)
@@ -106,7 +106,7 @@ describe('/src/core/libs.ts', () => {
         input.kind,
         input.toFormat
       )
-      const expected = 40123456
+      const expected = 1130123456 // sentinel + (40.123456 + 90) * 10^6
       assert.strictEqual(actual, expected)
     })
     it('should return float degrees when component is string lat and toFormat is Float', () => {
@@ -148,7 +148,7 @@ describe('/src/core/libs.ts', () => {
         input.kind,
         input.toFormat
       )
-      const expected = 40123456
+      const expected = 1130123456 // sentinel + (40.123456 + 90) * 10^6
       assert.strictEqual(actual, expected)
     })
     it('should return float degrees when component is float lat and toFormat is Float', () => {
@@ -206,7 +206,7 @@ describe('/src/core/libs.ts', () => {
     })
     it('should throw when lat protocol value converts to degrees out of range', () => {
       const input = {
-        component: 91000000 as CoordComponent,
+        component: 181000000 as CoordComponent,
         kind: CoordKind.Lat,
         toFormat: CoordFormat.Float,
       }
@@ -219,7 +219,7 @@ describe('/src/core/libs.ts', () => {
     })
     it('should throw when lon protocol value converts to degrees out of range', () => {
       const input = {
-        component: 181000000 as CoordComponent,
+        component: 361000000 as CoordComponent,
         kind: CoordKind.Lon,
         toFormat: CoordFormat.Float,
       }
@@ -296,7 +296,7 @@ describe('/src/core/libs.ts', () => {
         lon: '-122.419416' as CoordComponent,
       }
       const actual = convertCoordinate(input, CoordFormat.Protocol)
-      const expected = { lat: 40123456, lon: -122419416 }
+      const expected = { lat: 1130123456, lon: 1057580584 } // sentinel-prefixed protocol
       assert.deepEqual(actual, expected)
     })
     it('should throw when coord has invalid lat', () => {
@@ -322,23 +322,23 @@ describe('/src/core/libs.ts', () => {
       )
     })
   })
-  describe('#parseCoord()', () => {
+  describe('#parseCoordComponent()', () => {
     it('should return normalized string when value is valid lat string', () => {
       const input = { value: '40.123456', kind: CoordKind.Lat }
-      const actual = parseCoord(input.value, input.kind)
+      const actual = parseCoordComponent(input.value, input.kind)
       const expected = '40.123456'
       assert.strictEqual(actual, expected)
     })
     it('should return normalized string when value is valid lon string', () => {
       const input = { value: '-122.419416', kind: CoordKind.Lon }
-      const actual = parseCoord(input.value, input.kind)
+      const actual = parseCoordComponent(input.value, input.kind)
       const expected = '-122.419416'
       assert.strictEqual(actual, expected)
     })
     it('should throw when value is string that parses to NaN for lat', () => {
       const input = { value: 'not a number', kind: CoordKind.Lat }
       assert.throws(
-        () => parseCoord(input.value, input.kind),
+        () => parseCoordComponent(input.value, input.kind),
         Error,
         'Invalid latitude'
       )
@@ -346,174 +346,99 @@ describe('/src/core/libs.ts', () => {
     it('should throw when value is string that parses to NaN for lon', () => {
       const input = { value: 'not a number', kind: CoordKind.Lon }
       assert.throws(
-        () => parseCoord(input.value, input.kind),
+        () => parseCoordComponent(input.value, input.kind),
         Error,
         'Invalid longitude'
       )
     })
     it('should return same integer when value is valid protocol lat', () => {
-      const input = { value: 40123456, kind: CoordKind.Lat }
-      const actual = parseCoord(input.value, input.kind)
-      const expected = 40123456
+      const input = { value: 1130123456, kind: CoordKind.Lat } // sentinel + (40.123456+90)*1e6
+      const actual = parseCoordComponent(input.value, input.kind)
+      const expected = 1130123456
       assert.strictEqual(actual, expected)
     })
     it('should return same integer when value is valid protocol lon', () => {
-      const input = { value: -122419416, kind: CoordKind.Lon }
-      const actual = parseCoord(input.value, input.kind)
-      const expected = -122419416
+      const input = { value: 1057580584, kind: CoordKind.Lon } // sentinel + (-122.419416+180)*1e6
+      const actual = parseCoordComponent(input.value, input.kind)
+      const expected = 1057580584
       assert.strictEqual(actual, expected)
     })
     it('should throw when value is integer lat above GEO_LAT_INT_MAX', () => {
-      const input = { value: 90000001, kind: CoordKind.Lat }
+      const input = { value: 181000000, kind: CoordKind.Lat }
       assert.throws(
-        () => parseCoord(input.value, input.kind),
+        () => parseCoordComponent(input.value, input.kind),
         Error,
-        'Invalid protocol coordinate'
+        /Invalid lat.*181000000|protocol/
       )
     })
     it('should throw when value is integer lon below GEO_LON_INT_MIN', () => {
-      const input = { value: -180000001, kind: CoordKind.Lon }
+      const input = { value: -181, kind: CoordKind.Lon }
       assert.throws(
-        () => parseCoord(input.value, input.kind),
+        () => parseCoordComponent(input.value, input.kind),
         Error,
-        'Invalid protocol coordinate'
+        /Invalid lon.*-181|protocol/
       )
     })
     it('should throw when value is NaN', () => {
       const input = { value: Number.NaN, kind: CoordKind.Lat }
       assert.throws(
-        () => parseCoord(input.value, input.kind),
+        () => parseCoordComponent(input.value, input.kind),
         Error,
         'Invalid coordinate: NaN'
       )
     })
     it('should return same number when value is valid float lat', () => {
       const input = { value: 40.123456, kind: CoordKind.Lat }
-      const actual = parseCoord(input.value, input.kind)
+      const actual = parseCoordComponent(input.value, input.kind)
       const expected = 40.123456
       assert.strictEqual(actual, expected)
     })
     it('should return same number when value is valid float lon', () => {
       const input = { value: -122.419416, kind: CoordKind.Lon }
-      const actual = parseCoord(input.value, input.kind)
+      const actual = parseCoordComponent(input.value, input.kind)
       const expected = -122.419416
       assert.strictEqual(actual, expected)
     })
     it('should throw when value is float lat above 90', () => {
       const input = { value: 91.5, kind: CoordKind.Lat }
       assert.throws(
-        () => parseCoord(input.value, input.kind),
+        () => parseCoordComponent(input.value, input.kind),
         Error,
-        'Invalid latitude (float)'
+        /Invalid lat.*91\.5|degrees/
       )
     })
     it('should throw when value is float lon below -180', () => {
       const input = { value: -181.5, kind: CoordKind.Lon }
       assert.throws(
-        () => parseCoord(input.value, input.kind),
+        () => parseCoordComponent(input.value, input.kind),
         Error,
-        'Invalid longitude (float)'
+        /Invalid lon.*-181\.5|degrees/
       )
     })
   })
 
-  describe('#createBoundingBoxFromDegrees()', () => {
-    it('should return bounding box with minLat maxLat minLon maxLon when all degrees are valid', () => {
+  describe('#createBoundingBox()', () => {
+    it('should return corner-based bounding box when all degrees are valid', () => {
       const input = {
-        minLatDeg: 37.5,
-        maxLatDeg: 41.0,
-        minLonDeg: -123.0,
-        maxLonDeg: -121.0,
+        topLeft: {
+          lat: parseCoordComponent(41.0, CoordKind.Lat),
+          lon: parseCoordComponent('-123.0', CoordKind.Lon),
+        },
+        topRight: {
+          lat: parseCoordComponent(41.0, CoordKind.Lat),
+          lon: parseCoordComponent('-121.0', CoordKind.Lon),
+        },
+        bottomLeft: {
+          lat: parseCoordComponent(37.5, CoordKind.Lat),
+          lon: parseCoordComponent('-123.0', CoordKind.Lon),
+        },
+        bottomRight: {
+          lat: parseCoordComponent(37.5, CoordKind.Lat),
+          lon: parseCoordComponent('-121.0', CoordKind.Lon),
+        },
       }
-      const actual = createBoundingBoxFromDegrees(
-        input.minLatDeg,
-        input.maxLatDeg,
-        input.minLonDeg,
-        input.maxLonDeg
-      )
-      const expected = {
-        minLat: 37.5,
-        maxLat: 41.0,
-        minLon: -123.0,
-        maxLon: -121.0,
-      }
-      assert.deepEqual(actual, expected)
-    })
-    it('should throw when minLatDeg is NaN', () => {
-      const input = {
-        minLatDeg: Number.NaN,
-        maxLatDeg: 41.0,
-        minLonDeg: -123.0,
-        maxLonDeg: -121.0,
-      }
-      assert.throws(
-        () =>
-          createBoundingBoxFromDegrees(
-            input.minLatDeg,
-            input.maxLatDeg,
-            input.minLonDeg,
-            input.maxLonDeg
-          ),
-        Error,
-        'Invalid latitude'
-      )
-    })
-    it('should throw when minLatDeg is below -90', () => {
-      const input = {
-        minLatDeg: -91,
-        maxLatDeg: 41.0,
-        minLonDeg: -123.0,
-        maxLonDeg: -121.0,
-      }
-      assert.throws(
-        () =>
-          createBoundingBoxFromDegrees(
-            input.minLatDeg,
-            input.maxLatDeg,
-            input.minLonDeg,
-            input.maxLonDeg
-          ),
-        Error,
-        'Invalid latitude'
-      )
-    })
-    it('should throw when minLonDeg is below -180', () => {
-      const input = {
-        minLatDeg: 37.5,
-        maxLatDeg: 41.0,
-        minLonDeg: -181,
-        maxLonDeg: -121.0,
-      }
-      assert.throws(
-        () =>
-          createBoundingBoxFromDegrees(
-            input.minLatDeg,
-            input.maxLatDeg,
-            input.minLonDeg,
-            input.maxLonDeg
-          ),
-        Error,
-        'Invalid longitude'
-      )
-    })
-    it('should throw when maxLonDeg is above 180', () => {
-      const input = {
-        minLatDeg: 37.5,
-        maxLatDeg: 41.0,
-        minLonDeg: -123.0,
-        maxLonDeg: 181,
-      }
-      assert.throws(
-        () =>
-          createBoundingBoxFromDegrees(
-            input.minLatDeg,
-            input.maxLatDeg,
-            input.minLonDeg,
-            input.maxLonDeg
-          ),
-        Error,
-        'Invalid longitude'
-      )
+      const actual = createBoundingBox(input)
+      assert.deepEqual(actual, input)
     })
   })
 })

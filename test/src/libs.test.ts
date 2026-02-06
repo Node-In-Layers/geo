@@ -1,8 +1,10 @@
 import { describe, it } from 'mocha'
 import { assert } from 'chai'
 import {
-  getModelIdProperty,
   getForeignKeyProperty,
+  getModelIdProperty,
+} from '../../src/libs-internal.js'
+import {
   LatProperty,
   LonProperty,
   LatIntProperty,
@@ -29,7 +31,7 @@ describe('/src/libs.ts', () => {
     it('should return IntegerProperty when context config modelIdPropertyType is Integer', () => {
       const input: CommonContext<GeoConfig> = {
         config: {
-          [GeoNamespace.core]: { modelIdPropertyType: PropertyType.Integer },
+          [GeoNamespace.Core]: { modelIdPropertyType: PropertyType.Integer },
         } as unknown as GeoConfig,
       } as CommonContext<GeoConfig>
 
@@ -42,7 +44,7 @@ describe('/src/libs.ts', () => {
     it('should return TextProperty when context config modelIdPropertyType is Text', () => {
       const input: CommonContext<GeoConfig> = {
         config: {
-          [GeoNamespace.core]: { modelIdPropertyType: PropertyType.Text },
+          [GeoNamespace.Core]: { modelIdPropertyType: PropertyType.Text },
         } as unknown as GeoConfig,
       } as CommonContext<GeoConfig>
 
@@ -55,7 +57,7 @@ describe('/src/libs.ts', () => {
     it('should return PrimaryKeyUuidProperty when context config modelIdPropertyType is UniqueId', () => {
       const input: CommonContext<GeoConfig> = {
         config: {
-          [GeoNamespace.core]: { modelIdPropertyType: PropertyType.UniqueId },
+          [GeoNamespace.Core]: { modelIdPropertyType: PropertyType.UniqueId },
         } as unknown as GeoConfig,
       } as CommonContext<GeoConfig>
 
@@ -67,7 +69,7 @@ describe('/src/libs.ts', () => {
 
     it('should return PrimaryKeyUuidProperty when context config modelIdPropertyType is undefined', () => {
       const input: CommonContext<GeoConfig> = {
-        config: { [GeoNamespace.core]: {} } as unknown as GeoConfig,
+        config: { [GeoNamespace.Core]: {} } as unknown as GeoConfig,
       } as CommonContext<GeoConfig>
 
       const actual = getModelIdProperty(input)
@@ -79,7 +81,7 @@ describe('/src/libs.ts', () => {
     it('should throw when context config modelIdPropertyType is invalid', () => {
       const input = {
         config: {
-          [GeoNamespace.core]: { modelIdPropertyType: 'invalid' },
+          [GeoNamespace.Core]: { modelIdPropertyType: 'invalid' },
         },
       } as unknown as CommonContext<GeoConfig>
 
@@ -96,7 +98,7 @@ describe('/src/libs.ts', () => {
       const input = {
         context: {
           config: {
-            [GeoNamespace.core]: { modelIdPropertyType: PropertyType.UniqueId },
+            [GeoNamespace.Core]: { modelIdPropertyType: PropertyType.UniqueId },
           } as unknown as GeoConfig,
         } as CommonContext<GeoConfig>,
         model: (() => ({})) as unknown as ModelType<any>,
@@ -112,7 +114,7 @@ describe('/src/libs.ts', () => {
       const input = {
         context: {
           config: {
-            [GeoNamespace.core]: { modelIdPropertyType: PropertyType.Text },
+            [GeoNamespace.Core]: { modelIdPropertyType: PropertyType.Text },
           } as unknown as GeoConfig,
         } as CommonContext<GeoConfig>,
         model: (() => ({})) as unknown as ModelType<any>,
@@ -128,7 +130,7 @@ describe('/src/libs.ts', () => {
       const input = {
         context: {
           config: {
-            [GeoNamespace.core]: { modelIdPropertyType: PropertyType.Integer },
+            [GeoNamespace.Core]: { modelIdPropertyType: PropertyType.Integer },
           } as unknown as GeoConfig,
         } as CommonContext<GeoConfig>,
         model: (() => ({})) as unknown as ModelType<any>,
@@ -143,7 +145,7 @@ describe('/src/libs.ts', () => {
     it('should merge optional config with dataType when config is provided', () => {
       const input = {
         context: {
-          config: { [GeoNamespace.core]: {} } as unknown as GeoConfig,
+          config: { [GeoNamespace.Core]: {} } as unknown as GeoConfig,
         } as CommonContext<GeoConfig>,
         model: (() => ({})) as unknown as ModelType<any>,
         config: { required: false },
@@ -167,7 +169,7 @@ describe('/src/libs.ts', () => {
       const input = {
         context: {
           config: {
-            [GeoNamespace.core]: { modelIdPropertyType: 'invalid' },
+            [GeoNamespace.Core]: { modelIdPropertyType: 'invalid' },
           } as unknown as GeoConfig,
         } as CommonContext<GeoConfig>,
         model: (() => ({})) as unknown as ModelType<any>,

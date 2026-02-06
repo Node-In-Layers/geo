@@ -30,7 +30,8 @@ export const create = (
     {
       functionName: 'getKnowledgeEntries',
       domain: 'knowledge',
-      description: 'Explains how to use the @node-in-layers/core library.',
+      description:
+        'Explains how to use the @node-in-layers/geo library (config, models, libs, coordinates, services, types).',
       args: z.object({}),
       returns: z.object({
         knowledge: z.array(KnowledgeEntrySchema),

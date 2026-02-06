@@ -1,24 +1,24 @@
 #!/bin/bash
 set -e
 
-# Build parent core package so we can embed it
+# Build parent geo package so we can embed it
 npm --prefix .. run build
 
 rm -Rf ./dist
 
-# Bundle built core into local node_modules for runtime self-containment
-rm -Rf ./node_modules/@node-in-layers/core
-mkdir -p ./node_modules/@node-in-layers/core
-cp -R ../dist/* ./node_modules/@node-in-layers/core/
+# Bundle built geo into local node_modules for runtime self-containment
+rm -Rf ./node_modules/@node-in-layers/geo
+mkdir -p ./node_modules/@node-in-layers/geo
+cp -R ../dist/* ./node_modules/@node-in-layers/geo/
 
 npm run tsc -- -p ./tsconfig.json
 node - <<'NODE'
 const fs = require('fs');
-const corePkg = JSON.parse(fs.readFileSync('../package.json','utf8'));
+const geoPkg = JSON.parse(fs.readFileSync('../package.json','utf8'));
 const mcpPkg = JSON.parse(fs.readFileSync('./package.json','utf8'));
-mcpPkg.version = corePkg.version;
+mcpPkg.version = geoPkg.version;
 mcpPkg.dependencies = mcpPkg.dependencies || {};
-mcpPkg.dependencies['@node-in-layers/core'] = corePkg.version;
+mcpPkg.dependencies['@node-in-layers/geo'] = geoPkg.version;
 fs.mkdirSync('./dist', { recursive: true });
 fs.writeFileSync('./dist/package.json', JSON.stringify(mcpPkg, null, 2));
 NODE

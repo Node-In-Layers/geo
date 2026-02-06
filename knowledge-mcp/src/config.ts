@@ -4,7 +4,7 @@ import { McpNamespace } from '@node-in-layers/mcp-server'
 export default async () => {
   return {
     environment: 'prod',
-    systemName: '@node-in-layers/core/knowledge-mcp',
+    systemName: '@node-in-layers/geo/knowledge-mcp',
     [CoreNamespace.root]: {
       // @ts-ignore
       apps: await Promise.all([

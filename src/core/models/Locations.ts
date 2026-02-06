@@ -7,13 +7,15 @@ import {
 import { ModelProps } from '@node-in-layers/core'
 import { Location, Metadata } from '../types.js'
 import {
-  getModelIdProperty,
-  getForeignKeyProperty,
   LatProperty,
   LonProperty,
   LatIntProperty,
   LonIntProperty,
 } from '../../libs.js'
+import {
+  getForeignKeyProperty,
+  getModelIdProperty,
+} from '../../libs-internal.js'
 import { GeoConfig, GeoNamespace } from '../../types.js'
 
 export const create = ({ context, Model, getModel }: ModelProps<GeoConfig>) => {

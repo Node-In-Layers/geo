@@ -1,70 +1,84 @@
 import { Config, ServicesContext } from '@node-in-layers/core'
+import { OrmModelInstance } from 'functional-models'
+import { asyncMap } from 'modern-async'
 import {
-  EqualitySymbol,
-  OrmModel,
-  OrmSearchResult,
-  DatastoreValueType,
-  queryBuilder,
-} from 'functional-models'
+  keepSearchUntilMaxResultsOrNoPage,
+  MAX_RESULTS as DEFAULT_MAX_RESULTS,
+} from '../libs-internal.js'
 import { convertCoordComponent } from './libs.js'
+import { getBoundingBoxQueries } from './libs-internal.js'
 import {
-  BoundingBox,
   GeoCoreServices,
   GeoModel,
   CoordFormat,
   CoordKind,
+  QueryBoundingBoxOfGeoModelsProps,
 } from './types.js'
 
 export const create = (
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   context: ServicesContext<Config>
 ): GeoCoreServices => {
-  const queryBoundingBoxOfGeoModels = <T extends GeoModel>(
-    model: OrmModel<T>,
-    boundingBox: BoundingBox
-  ): Promise<OrmSearchResult<T>> => {
+  const queryBoundingBoxOfGeoModels = async <T extends GeoModel>({
+    model,
+    boundingBox,
+    options,
+  }: QueryBoundingBoxOfGeoModelsProps<T>): Promise<
+    ReadonlyArray<OrmModelInstance<T>>
+  > => {
     const minLatInt = convertCoordComponent(
-      boundingBox.minLat,
+      boundingBox.bottomLeft.lat,
       CoordKind.Lat,
       CoordFormat.Protocol
     ) as number
     const maxLatInt = convertCoordComponent(
-      boundingBox.maxLat,
+      boundingBox.topLeft.lat,
       CoordKind.Lat,
       CoordFormat.Protocol
     ) as number
-    const minLonInt = convertCoordComponent(
-      boundingBox.minLon,
+    const leftLonInt = convertCoordComponent(
+      boundingBox.topLeft.lon,
       CoordKind.Lon,
       CoordFormat.Protocol
     ) as number
-    const maxLonInt = convertCoordComponent(
-      boundingBox.maxLon,
+    const rightLonInt = convertCoordComponent(
+      boundingBox.topRight.lon,
       CoordKind.Lon,
       CoordFormat.Protocol
     ) as number
-    const query = queryBuilder()
-      .property('latInt', minLatInt, {
-        equalitySymbol: EqualitySymbol.gte,
-        type: DatastoreValueType.number,
-      })
-      .and()
-      .property('latInt', maxLatInt, {
-        equalitySymbol: EqualitySymbol.lte,
-        type: DatastoreValueType.number,
-      })
-      .and()
-      .property('lonInt', minLonInt, {
-        equalitySymbol: EqualitySymbol.gte,
-        type: DatastoreValueType.number,
-      })
-      .and()
-      .property('lonInt', maxLonInt, {
-        equalitySymbol: EqualitySymbol.lte,
-        type: DatastoreValueType.number,
-      })
-      .compile()
-    return model.search(query)
+
+    const queries = getBoundingBoxQueries(
+      minLatInt,
+      maxLatInt,
+      leftLonInt,
+      rightLonInt,
+      options?.maxResults
+    )
+    if (queries.length === 1) {
+      return model.search<T>(queries[0]).then(x => x.instances)
+    }
+
+    const results: ReadonlyArray<OrmModelInstance<T>> = await asyncMap(
+      queries,
+      async query => {
+        const first = await model.search<T>(query)
+        return keepSearchUntilMaxResultsOrNoPage<T>(
+          model,
+          query,
+          options?.maxResults ?? DEFAULT_MAX_RESULTS,
+          first,
+          first.instances
+        )
+      }
+    ).then(results => results.flat())
+    return results.reduce(
+      (acc, instance) => {
+        const primarykey = instance.getPrimaryKey()
+        const exists = acc.some(x => x.getPrimaryKey() === primarykey)
+        return exists ? acc : acc.concat(instance)
+      },
+      [] as ReadonlyArray<OrmModelInstance<T>>
+    )
   }
 
   return {

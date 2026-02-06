@@ -1,21 +1,27 @@
-import { JsonAble, OrmModel, OrmSearchResult, PrimaryKeyType } from 'functional-models'
+import {
+  JsonAble,
+  OrmModel,
+  OrmModelInstance,
+  PrimaryKeyType,
+} from 'functional-models'
+import { CrossLayerProps, ModelCrudsFunctions } from '@node-in-layers/core'
 import { GeoNamespace } from '../types.js'
-import { ModelCrudsFunctions } from '@node-in-layers/core'
 
-/** Base 10 for coordinate scaling (latInt/lonInt = degrees × 10^GEO_DECIMAL_PLACES). */
+/** Base 10 for coordinate scaling (latInt/lonInt). */
 const _GEO_SCALE_BASE = 10
 
 /**
  * Exactly 6 decimal places for normalized lat/lon (~0.11 m precision).
- * latInt / lonInt = coordinate × 10^GEO_DECIMAL_PLACES (signed integer).
+ * Protocol integers are sentinel-prefixed, fixed-width: see GEO_*_INT_* below.
  */
 export const GEO_DECIMAL_PLACES = 6
 
-/**
- * Valid range for latInt (signed integer: coordinate × 10^6) on GeoModel.
- * -90 → -90000000, +90 → 90000000.
- */
 const _LAT_SCALE = _GEO_SCALE_BASE ** GEO_DECIMAL_PLACES
+
+/** Latitude degree span in degrees (180). */
+const _LAT_DEGREE_SPAN = 180
+/** Longitude degree span in 0–360 form (360). */
+const _LON_DEGREE_SPAN = 360
 
 /** Latitude degree bounds (inclusive). */
 export const GEO_LAT_DEG_MIN = -90
@@ -24,15 +30,31 @@ export const GEO_LAT_DEG_MAX = 90
 export const GEO_LON_DEG_MIN = -180
 export const GEO_LON_DEG_MAX = 180
 
-export const GEO_LAT_INT_MIN = GEO_LAT_DEG_MIN * _LAT_SCALE
-export const GEO_LAT_INT_MAX = GEO_LAT_DEG_MAX * _LAT_SCALE
+/** Sentinel prefix for protocol ints: leading "1" so values are fixed-width (10 digits) for integer comparison. */
+const _PROTOCOL_SENTINEL = 1_000_000_000
 
 /**
- * Valid range for lonInt (signed integer: coordinate × 10^6) on GeoModel.
- * -180 → -180000000, +180 → 180000000.
+ * Protocol lat: sentinel + 9-digit value = 1_000_000_000 .. 1_180_000_000.
+ * Encodes (latDeg + 90) × 10^6 with leading sentinel for efficient DB range queries.
  */
-export const GEO_LON_INT_MIN = GEO_LON_DEG_MIN * _LAT_SCALE
-export const GEO_LON_INT_MAX = GEO_LON_DEG_MAX * _LAT_SCALE
+export const GEO_LAT_INT_MIN = _PROTOCOL_SENTINEL
+export const GEO_LAT_INT_MAX =
+  _PROTOCOL_SENTINEL + _LAT_DEGREE_SPAN * _LAT_SCALE
+
+/**
+ * Protocol lon: sentinel + 9-digit value = 1_000_000_000 .. 1_360_000_000.
+ * Encodes (lonDeg + 180) × 10^6 with leading sentinel for efficient DB range queries.
+ */
+export const GEO_LON_INT_MIN = _PROTOCOL_SENTINEL
+export const GEO_LON_INT_MAX =
+  _PROTOCOL_SENTINEL + _LON_DEGREE_SPAN * _LAT_SCALE
+
+/** Sentinel digit for combined geo key (fixed-width PK). 1 + 9-digit lat + 9-digit lon = 19 digits. */
+export const GEO_KEY_SENTINEL = 1
+/** Decimal width of lat protocol value (always 9 digits, excluding sentinel). */
+export const GEO_PROTOCOL_LAT_WIDTH = 9
+/** Decimal width of lon protocol value (always 9 digits, excluding sentinel). */
+export const GEO_PROTOCOL_LON_WIDTH = 9
 
 /**
  * A single coordinate (lat or lon) as a normalized string.
@@ -42,8 +64,9 @@ export type CoordinateString = string &
   Readonly<{ __brand: 'CoordinateString' }>
 
 /**
- * A single coordinate in protocol form: signed integer = coordinate × 10^6.
- * Not assignable from a plain number; use toCoordinateProtocol() or assert.
+ * A single coordinate in protocol form: sentinel-prefixed positive integer (10 digits).
+ * Lat: 1_000_000_000..1_180_000_000. Lon: 1_000_000_000..1_360_000_000.
+ * Enables efficient integer range queries in the DB. Use convertCoordComponent(..., CoordFormat.Protocol).
  */
 export type CoordinateProtocol = number &
   Readonly<{
@@ -111,8 +134,20 @@ export type Coordinate = Readonly<{
   lon: Lon
 }>
 
-/** Reusable point (lat/lon); not a DB model. Alias for Coordinate. */
-export type Point = Coordinate
+/**
+ * Bounding box as four corners (Coordinate). Explicitly represents boxes that may cross
+ * the anti-meridian: when the box crosses ±180° longitude, topLeft.lon > topRight.lon
+ * when interpreted in [-180, 180] (e.g. topLeft at 170°, topRight at -170°).
+ * - topLeft / topRight: northern edge (higher latitude).
+ * - bottomLeft / bottomRight: southern edge (lower latitude).
+ * - Left: western side, Right: eastern side.
+ */
+export type BoundingBox = Readonly<{
+  topLeft: Coordinate
+  topRight: Coordinate
+  bottomLeft: Coordinate
+  bottomRight: Coordinate
+}>
 
 /**
  * Base type for all geo models. Every model has id, upscaled lat/lon (Lat, Lon),
@@ -120,9 +155,8 @@ export type Point = Coordinate
  * Formats cohere: lat/lon and latInt/lonInt represent the same coordinate.
  *
  * - **lat, lon (Lat, Lon):** Upscaled coord components; normalized 6-decimal string form in storage.
- * - **latInt, lonInt (CoordinateProtocol):** Signed integer = coordinate × 10^6 for
- *   efficient bounding-box queries: `WHERE latInt BETWEEN ? AND ? AND lonInt BETWEEN ? AND ?`.
- *   Use parseCoord + convertCoordComponent(..., CoordFormat.Protocol) to derive from lat/lon.
+ * - **latInt, lonInt (CoordinateProtocol):** Sentinel-prefixed fixed-width int (lat 1_000_000_000..1_180_000_000,
+ *   lon 1_000_000_000..1_360_000_000). Enables efficient integer range queries. Use convertCoordComponent(..., CoordFormat.Protocol).
  */
 export type GeoModel = Readonly<{
   id: PrimaryKeyType
@@ -187,36 +221,36 @@ export type Location = GeoModel &
     metadata?: Metadata
   }>
 
-/** Bounding box: lat and lon bounds as CoordComponents (Lat/Lon), not raw numbers. */
-export type BoundingBox = Readonly<{
-  minLat: Lat
-  maxLat: Lat
-  minLon: Lon
-  maxLon: Lon
-}>
+/** Arbitrary closed polygon as list of coordinates. First vertex need not repeat at end. */
+export type GeoPolygon = ReadonlyArray<Coordinate>
 
-/** Arbitrary closed polygon as list of points (lat/lon). First point need not repeat at end. */
-export type GeoPolygon = ReadonlyArray<Point>
+export type QueryBoundingBoxOfGeoModelsProps<T extends GeoModel> = Readonly<{
+  model: OrmModel<T>
+  boundingBox: BoundingBox
+  options?: Readonly<{
+    maxResults?: number
+  }>
+}>
 
 export type GeoCoreServices = Readonly<{
   /**
    * Queries all of the models of the given type within a bounding box.
    */
   queryBoundingBoxOfGeoModels: <T extends GeoModel>(
-    model: OrmModel<T>,
-    boundingBox: BoundingBox
-  ) => Promise<OrmSearchResult<T>>
+    props: QueryBoundingBoxOfGeoModelsProps<T>,
+    crossLayerProps?: CrossLayerProps
+  ) => Promise<ReadonlyArray<OrmModelInstance<T>>>
 }>
 
 export type GeoCoreServicesLayer = Readonly<{
   [GeoNamespace.Core]: GeoCoreServices
 }> & {
   cruds: {
-    countries: ModelCrudsFunctions<Country>,
-    stateProvinces: ModelCrudsFunctions<StateProvince>,
-    cities: ModelCrudsFunctions<City>,
-    postalCodes: ModelCrudsFunctions<PostalCode>,
-    locations: ModelCrudsFunctions<Location>,
+    Countries: ModelCrudsFunctions<Country>
+    StateProvinces: ModelCrudsFunctions<StateProvince>
+    Cities: ModelCrudsFunctions<City>
+    PostalCodes: ModelCrudsFunctions<PostalCode>
+    Locations: ModelCrudsFunctions<Location>
   }
 }
 
@@ -226,11 +260,10 @@ export type GeoCoreFeaturesLayer = Readonly<{
   [GeoNamespace.Core]: GeoCoreFeatures
 }> & {
   cruds: {
-    countries: ModelCrudsFunctions<Country>,
-    stateProvinces: ModelCrudsFunctions<StateProvince>,
-    cities: ModelCrudsFunctions<City>,
-    postalCodes: ModelCrudsFunctions<PostalCode>,
-    locations: ModelCrudsFunctions<Location>,
+    Countries: ModelCrudsFunctions<Country>
+    StateProvinces: ModelCrudsFunctions<StateProvince>
+    Cities: ModelCrudsFunctions<City>
+    PostalCodes: ModelCrudsFunctions<PostalCode>
+    Locations: ModelCrudsFunctions<Location>
   }
 }
-

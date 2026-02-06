@@ -28,8 +28,8 @@ export default async (): Promise<YourConfig> => {
         import(`./src/myDomain/index.js`),
       ]),
       [GeoNamespace.Core]: {
-        // Optional: set primary/foreign key type for all Geo models
-        // modelIdPropertyType: PropertyType.Integer | PropertyType.Text | PropertyType.UniqueId
+        // Optional: import { PropertyType } from 'functional-models'. Use PropertyType.Integer | PropertyType.Text | PropertyType.UniqueId. SQL DB → Integer; Mongo/others → UniqueId (default).
+        // modelIdPropertyType: PropertyType.UniqueId
       },
     },
   }
@@ -38,7 +38,7 @@ export default async (): Promise<YourConfig> => {
 
 #### 2. Use Geo models in your services or features
 
-Type your context with `GeoCoreServicesLayer` so you get access to Geo CRUDs. Use `context.services[GeoNamespace.Core].cruds` (keys: `locations`, `countries`, `stateProvinces`, `cities`, `postalCodes`). For spatial queries use `context.services[GeoNamespace.Core].queryBoundingBoxOfGeoModels(model, boundingBox)`.
+Type your context with `GeoCoreServicesLayer` so you get access to Geo CRUDs. Use `context.services[GeoNamespace.Core].cruds` (keys: `Countries`, `StateProvinces`, `Cities`, `PostalCodes`, `Locations`). For spatial queries use `context.services[GeoNamespace.Core].queryBoundingBoxOfGeoModels({ model, boundingBox, options })`.
 
 **In a service:**
 
@@ -51,11 +51,15 @@ import { YourConfig } from '../types.js'
 import { YourDomainServicesLayer } from './types.js'
 
 export const create = (
-  context: ServicesContext<YourConfig, YourDomainServicesLayer & GeoCoreServicesLayer>
+  context: ServicesContext<
+    YourConfig,
+    YourDomainServicesLayer & GeoCoreServicesLayer
+  >
 ) => {
   const findLocationsByName = async (name: string) => {
     const query = queryBuilder().property('name', name).compile()
-    const result = await context.services[GeoNamespace.Core].cruds.locations.search(query)
+    const result =
+      await context.services[GeoNamespace.Core].cruds.Locations.search(query)
     return result.instances
   }
   return { findLocationsByName }
@@ -73,11 +77,16 @@ import { YourConfig } from '../types.js'
 import { YourServicesLayer, YourFeaturesLayer } from './types.js'
 
 export const create = (
-  context: FeaturesContext<YourConfig, YourServicesLayer & GeoCoreServicesLayer, YourFeaturesLayer>
+  context: FeaturesContext<
+    YourConfig,
+    YourServicesLayer & GeoCoreServicesLayer,
+    YourFeaturesLayer
+  >
 ) => {
   const findLocationsByName = async (name: string) => {
     const query = queryBuilder().property('name', name).compile()
-    const result = await context.services[GeoNamespace.Core].cruds.locations.search(query)
+    const result =
+      await context.services[GeoNamespace.Core].cruds.Locations.search(query)
     return result.instances
   }
   return { findLocationsByName }
@@ -88,26 +97,52 @@ export const create = (
 
 All geo models and spatial APIs use **typed coordinates**, not raw numbers. The library exposes **three representations** for a single lat or lon value:
 
-| Format | Type | Description |
-|-------|------|--------------|
-| **String** | `CoordinateString` | Normalized string, 6 decimal places (e.g. `"35.227086"`). |
-| **Protocol** | `CoordinateProtocol` | Signed integer = degrees × 10^6; used for `latInt`/`lonInt` and range queries. |
-| **Float** | `CoordinateFloat` | Degrees as a number (e.g. `35.227086`). |
+| Format       | Type                 | Description                                                                                                                                                |
+| ------------ | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **String**   | `CoordinateString`   | Normalized string, 6 decimal places (e.g. `"35.227086"`).                                                                                                  |
+| **Protocol** | `CoordinateProtocol` | Sentinel-prefixed fixed-width int (lat 1_000_000_000..1_180_000_000, lon 1_000_000_000..1_360_000_000). See [Protocol integers](#protocol-integers) below. |
+| **Float**    | `CoordinateFloat`    | Degrees as a number (e.g. `35.227086`).                                                                                                                    |
 
-**Creating Lat/Lon:** Use `parseCoord(value, kind)` from `@node-in-layers/geo` (core libs). It accepts a string, a number (degrees), or a protocol integer; validates range (lat -90..90, lon -180..180); and returns a typed `Lat` or `Lon` so you can pass it into any geo function.
+**Creating Lat/Lon:** Use `parseCoordComponent(value, kind)` from `@node-in-layers/geo` (core libs). It accepts a string, a number (degrees), or a protocol integer; validates range (lat -90..90, lon -180..180); and returns a typed `Lat` or `Lon`.
 
 ```typescript
-import { parseCoord, createBoundingBoxFromDegrees, CoordKind } from '@node-in-layers/geo'
+import {
+  parseCoordComponent,
+  createBoundingBox,
+  CoordKind,
+} from '@node-in-layers/geo'
 
-// From user input or degrees
-const lat = parseCoord(35.227086, CoordKind.Lat)
-const lon = parseCoord(-80.843127, CoordKind.Lon)
+const lat = parseCoordComponent(35.227086, CoordKind.Lat)
+const lon = parseCoordComponent(-80.843127, CoordKind.Lon)
 
-// Build a bounding box (e.g. for queryBoundingBoxOfGeoModels)
-const box = createBoundingBoxFromDegrees(35.0, 36.0, -81.0, -80.0)
+// Bounding box from four corners (min/max lat/lon in degrees)
+const box = createBoundingBox({
+  topLeft: {
+    lat: parseCoordComponent(36, CoordKind.Lat),
+    lon: parseCoordComponent(-81, CoordKind.Lon),
+  },
+  topRight: {
+    lat: parseCoordComponent(36, CoordKind.Lat),
+    lon: parseCoordComponent(-80, CoordKind.Lon),
+  },
+  bottomLeft: {
+    lat: parseCoordComponent(35, CoordKind.Lat),
+    lon: parseCoordComponent(-81, CoordKind.Lon),
+  },
+  bottomRight: {
+    lat: parseCoordComponent(35, CoordKind.Lat),
+    lon: parseCoordComponent(-80, CoordKind.Lon),
+  },
+})
 ```
 
 **Converting between formats:** Use `convertCoordComponent(component, kind, toFormat)` and `convertCoordinate(coord, toFormat)` with `CoordFormat.String`, `CoordFormat.Protocol`, or `CoordFormat.Float`. Geo models store `lat`/`lon` as strings and `latInt`/`lonInt` as protocol; use these libs so types stay consistent.
+
+**Flow:** (A) **Parse** user or API input with `parseCoordComponent(value, kind)` — `value` can be a string, a float (degrees), or a protocol integer. (B) **Convert** when you need another representation: `convertCoordComponent(component, kind, toFormat)` or `convertCoordinate(coord, toFormat)`.
+
+#### Protocol integers
+
+Protocol values are for **efficient database range queries**: the datastore can use integer comparison (`<`, `>`, `BETWEEN`) on `latInt`/`lonInt`. Each value is a **sentinel-prefixed fixed-width integer**: a leading `1` plus 9 digits (e.g. lat 1_000_000_000 .. 1_180_000_000, lon 1_000_000_000 .. 1_360_000_000). The sentinel ensures a fixed number of digits and consistent lexicographic ordering so range queries behave correctly.
 
 ---
 
@@ -116,21 +151,21 @@ const box = createBoundingBoxFromDegrees(35.0, 36.0, -81.0, -80.0)
 ### Geo core (`@node-in-layers/geo`)
 
 - **Models:** `Countries`, `StateProvinces`, `Cities`, `PostalCodes`, `Locations`.
-- **Libs:** `parseCoord(value, kind)`, `convertCoordComponent(component, kind, toFormat)`, `convertCoordinate(coord, toFormat)`, `createBoundingBoxFromDegrees(minLat, maxLat, minLon, maxLon)`.
-- **Types:** `Lat`, `Lon`, `CoordComponent`, `CoordinateString`, `CoordinateProtocol`, `CoordinateFloat`, `CoordKind`, `CoordFormat`, `BoundingBox`, `Point`, `Coordinate`, `GeoPolygon`, `GeoModel`, `Country`, `StateProvince`, `City`, `PostalCode`, `Location`.
-- **Services:** `queryBoundingBoxOfGeoModels(model, boundingBox)`.
+- **Libs:** `parseCoordComponent(value, kind)`, `convertCoordComponent(component, kind, toFormat)`, `convertCoordinate(coord, toFormat)`, `createBoundingBox({ topLeft, topRight, bottomLeft, bottomRight })`, `isBoundingBoxCrossingAntiMeridian(box)`.
+- **Types:** `Lat`, `Lon`, `CoordComponent`, `CoordinateString`, `CoordinateProtocol`, `CoordinateFloat`, `CoordKind`, `CoordFormat`, `BoundingBox`, `Coordinate`, `GeoPolygon`, `GeoModel`, `Country`, `StateProvince`, `City`, `PostalCode`, `Location`.
+- **Services:** `queryBoundingBoxOfGeoModels({ model, boundingBox, options })`.
 
 ### Measurements (`@node-in-layers/geo/measurements`)
 
-- **Libs:** `distance(value, unit)`, `convertDistance(d, toUnit)`, `createBoundingBox(center, d)`, `getDistanceBetweenHaversine(p1, p2, unit)`, `isPointInBoundingBox(point, box)`, `isPointWithinDistance(center, point, d)`, `boundingBoxFromPolygon(polygon)`, `filterModelsWithinPolygon(instances, polygon)`.
+- **Libs:** `distance(value, unit)`, `convertDistance(d, toUnit)`, `createBoundingBoxSquare(center, d)`, `createCirclePolygon(center, distance)`, `getDistanceBetweenHaversine(p1, p2, unit)`, `isPointInBoundingBox(point, box)`, `isPointWithinDistance(center, point, d)`, `boundingBoxFromPolygon(polygon)`, `isPointInPolygon(point, polygon)`, `filterModelsWithinPolygon(instances, polygon)`.
 - **Types:** `Distance`, `DistanceUnit`, `DistanceInUnit<U>`, `MeasurementsServices`, `MeasurementsServicesLayer`.
-- **Services:** `queryModelsWithinPolygon(model, polygon)`.
+- **Services:** `queryModelsWithinPolygon({ model, polygon, options })`, `queryModelsFromDistance({ model, center, distance, options })`.
 
 ---
 
 ## MCP Development Server
 
-Node In Layers Geo ships with an MCP server for AI based development. It provides knowledge entries for the AI to have specific examples of how to work with and manipulate the data/features in this system.
+Node In Layers Geo ships with an MCP server for AI based development. It provides knowledge entries for the AI to have specific examples of how to work with and manipulate the data/features in this system. Not only does this enable your AI to accurately deal with this library, but you can ask questions, and it'll be extremely knowledable about the entire library.
 
 ### Quick Start
 

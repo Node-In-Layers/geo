@@ -1,7 +1,7 @@
 {
-  "name": "@node-in-layers/core-knowledge-mcp",
+  "name": "@node-in-layers/geo-knowledge-mcp",
   "version": "1.0.0",
-  "description": "A developer MCP server for working with systems using node-in-layers core.",
+  "description": "A developer MCP server for working with systems using node-in-layers geo.",
   "main": "index.js",
   "type": "module",
   "scripts": {
@@ -11,12 +11,12 @@
     "dist": "npm run build && cd dist && npm publish"
   },
   "bin": {
-    "nil-core-knowledge-mcp": "./bin/mcp_server.js"
+    "nil-geo-knowledge-mcp": "./bin/mcp_server.js"
   },
   "dependencies": {
     "argparse": "^2.0.1",
     "es-main": "^1.4.0",
-    "@node-in-layers/core": "file:..",
+    "@node-in-layers/geo": "file:..",
     "@node-in-layers/mcp-server": "^2.2.6",
     "lodash": "^4.17.21",
     "zod": "^4.1.12"
