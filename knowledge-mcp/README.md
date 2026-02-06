@@ -9,7 +9,7 @@ You can use this as a CLI MCP tool with any normal AI service. Here is an exampl
 ```json
 {
   "mcpServers": {
-    "node-in-layers-core": {
+    "node-in-layers-geo{
       "command": "npx",
       "args": ["-y", "@node-in-layers/geo-knowledge-mcp"]
     }
@@ -24,7 +24,7 @@ If you want the development knowledge to match the version of Node In Layers Geo
 ```json
 {
   "mcpServers": {
-    "node-in-layers-core": {
+    "node-in-layers-geo
       "command": "npx",
       "args": ["-y", "@node-in-layers/geo-knowledge-mcp@1.10.10"]
     }
