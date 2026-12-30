@@ -114,9 +114,7 @@ export type XOR<A, B> = A | B extends object
  * A single lat or lon in exactly one representation (string, protocol int, or float).
  */
 export type CoordComponent =
-  | CoordinateString
-  | CoordinateProtocol
-  | CoordinateFloat
+  CoordinateString | CoordinateProtocol | CoordinateFloat
 
 /** A latitude: a CoordComponent known to be lat (e.g. from parseCoord(..., CoordKind.Lat)). */
 export type Lat = CoordComponent & Readonly<{ __brand: 'Lat' }>

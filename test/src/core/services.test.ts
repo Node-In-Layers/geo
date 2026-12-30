@@ -20,12 +20,10 @@ import {
 } from '../../../src/index.js'
 
 const setup = async () => {
-  const coreModule = (await import(
-    '../../../src/core/index.js'
-  )) as unknown as Domain
-  const dataModule = (await import(
-    '@node-in-layers/data/index.js'
-  )) as unknown as Domain
+  const coreModule =
+    (await import('../../../src/core/index.js')) as unknown as Domain
+  const dataModule =
+    (await import('@node-in-layers/data/index.js')) as unknown as Domain
   const config = {
     environment: 'unit-test',
     systemName: 'unit-test',

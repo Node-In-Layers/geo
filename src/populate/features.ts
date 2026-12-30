@@ -222,8 +222,7 @@ const resolveStateProvinceId = async (
     .compile()
   const stateSearchResult = await stateCruds.search(stateSearch)
   return stateSearchResult.instances[0]?.getPrimaryKey() as
-    | PrimaryKeyType
-    | undefined
+    PrimaryKeyType | undefined
 }
 
 const findClosestCityFallback = async (

@@ -29,9 +29,7 @@ import {
 
 const makeContext = (
   modelIdPropertyType?:
-    | PropertyType.Integer
-    | PropertyType.Text
-    | PropertyType.UniqueId
+    PropertyType.Integer | PropertyType.Text | PropertyType.UniqueId
 ): CommonContext<GeoConfig> =>
   ({
     config: {
