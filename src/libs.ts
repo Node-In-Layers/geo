@@ -73,3 +73,5 @@ export const LonIntProperty = () =>
     minValue: GEO_LON_INT_MIN,
     maxValue: GEO_LON_INT_MAX,
   })
+
+export { multipleOrQuery, multipleAndQuery } from 'functional-models'

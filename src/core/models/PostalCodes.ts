@@ -11,33 +11,45 @@ import {
   LatIntProperty,
   LonIntProperty,
 } from '../../libs.js'
-import {
-  getForeignKeyProperty,
-  getModelIdProperty,
-} from '../../libs-internal.js'
 import { GeoConfig, GeoNamespace } from '../../types.js'
 
-export const create = ({ context, Model, getModel }: ModelProps<GeoConfig>) => {
+export const create = ({
+  Model,
+  getModel,
+  getPrimaryKeyProperty,
+  getForeignKeyProperty,
+}: ModelProps<GeoConfig>) => {
   return Model<PostalCode>({
     pluralName: 'PostalCodes',
     singularName: 'PostalCode',
     namespace: GeoNamespace.Core,
     primaryKeyName: 'id',
     properties: {
-      id: getModelIdProperty(context)({ required: true }),
+      id: getPrimaryKeyProperty(GeoNamespace.Core, 'PostalCodes', {
+        required: true,
+      }),
+      shapeId: getForeignKeyProperty(
+        GeoNamespace.Core,
+        'Shapes',
+        getModel(GeoNamespace.Core, 'Shapes'),
+        { required: false }
+      ),
       code: TextProperty({ required: true }),
       cityId: getForeignKeyProperty(
-        context,
+        GeoNamespace.Core,
+        'Cities',
         getModel(GeoNamespace.Core, 'Cities'),
         { required: true }
       ),
       stateProvinceId: getForeignKeyProperty(
-        context,
+        GeoNamespace.Core,
+        'StateProvinces',
         getModel(GeoNamespace.Core, 'StateProvinces'),
         { required: true }
       ),
       countryId: getForeignKeyProperty(
-        context,
+        GeoNamespace.Core,
+        'Countries',
         getModel(GeoNamespace.Core, 'Countries'),
         { required: true }
       ),

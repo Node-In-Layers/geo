@@ -1,8 +1,17 @@
 import { describe, it } from 'mocha'
 import { assert } from 'chai'
+import sinon from 'sinon'
 import {
-  getForeignKeyProperty,
-  getModelIdProperty,
+  DatastoreValueType,
+  PropertyType,
+  type OrmModel,
+  type OrmModelInstance,
+} from 'functional-models'
+import { CoreNamespace, type CommonContext } from '@node-in-layers/core'
+import {
+  getDatastoreValueTypeForIdProperty,
+  getIdForKey,
+  keepSearchUntilMaxResultsOrNoPage,
 } from '../../src/libs-internal.js'
 import {
   LatProperty,
@@ -10,15 +19,7 @@ import {
   LatIntProperty,
   LonIntProperty,
 } from '../../src/libs.js'
-import { GeoConfig, GeoNamespace, ForeignKeyDataType } from '../../src/types.js'
-import {
-  PropertyType,
-  IntegerProperty,
-  TextProperty,
-  PrimaryKeyUuidProperty,
-  type ModelType,
-} from 'functional-models'
-import type { CommonContext } from '@node-in-layers/core'
+import { GeoConfig, GeoNamespace } from '../../src/types.js'
 import {
   GEO_LAT_INT_MIN,
   GEO_LAT_INT_MAX,
@@ -26,160 +27,134 @@ import {
   GEO_LON_INT_MAX,
 } from '../../src/core/types.js'
 
+const makeContext = (
+  modelIdPropertyType?:
+    | PropertyType.Integer
+    | PropertyType.Text
+    | PropertyType.UniqueId
+): CommonContext<GeoConfig> =>
+  ({
+    config: {
+      [CoreNamespace.root]: {
+        ...(modelIdPropertyType !== undefined ? { modelIdPropertyType } : {}),
+      },
+    } as unknown as GeoConfig,
+  }) as CommonContext<GeoConfig>
+
 describe('/src/libs.ts', () => {
-  describe('#getModelIdProperty()', () => {
-    it('should return IntegerProperty when context config modelIdPropertyType is Integer', () => {
-      const input: CommonContext<GeoConfig> = {
-        config: {
-          [GeoNamespace.Core]: { modelIdPropertyType: PropertyType.Integer },
-        } as unknown as GeoConfig,
-      } as CommonContext<GeoConfig>
+  describe('#getDatastoreValueTypeForIdProperty()', () => {
+    it('should return number when modelIdPropertyType is Integer', () => {
+      const input = makeContext(PropertyType.Integer)
 
-      const actual = getModelIdProperty(input)
-      const expected = IntegerProperty
-
-      assert.strictEqual(actual, expected)
-    })
-
-    it('should return TextProperty when context config modelIdPropertyType is Text', () => {
-      const input: CommonContext<GeoConfig> = {
-        config: {
-          [GeoNamespace.Core]: { modelIdPropertyType: PropertyType.Text },
-        } as unknown as GeoConfig,
-      } as CommonContext<GeoConfig>
-
-      const actual = getModelIdProperty(input)
-      const expected = TextProperty
-
-      assert.strictEqual(actual, expected)
-    })
-
-    it('should return PrimaryKeyUuidProperty when context config modelIdPropertyType is UniqueId', () => {
-      const input: CommonContext<GeoConfig> = {
-        config: {
-          [GeoNamespace.Core]: { modelIdPropertyType: PropertyType.UniqueId },
-        } as unknown as GeoConfig,
-      } as CommonContext<GeoConfig>
-
-      const actual = getModelIdProperty(input)
-      const expected = PrimaryKeyUuidProperty
-
-      assert.strictEqual(actual, expected)
-    })
-
-    it('should return PrimaryKeyUuidProperty when context config modelIdPropertyType is undefined', () => {
-      const input: CommonContext<GeoConfig> = {
-        config: { [GeoNamespace.Core]: {} } as unknown as GeoConfig,
-      } as CommonContext<GeoConfig>
-
-      const actual = getModelIdProperty(input)
-      const expected = PrimaryKeyUuidProperty
-
-      assert.strictEqual(actual, expected)
-    })
-
-    it('should throw when context config modelIdPropertyType is invalid', () => {
-      const input = {
-        config: {
-          [GeoNamespace.Core]: { modelIdPropertyType: 'invalid' },
-        },
-      } as unknown as CommonContext<GeoConfig>
-
-      assert.throws(
-        () => getModelIdProperty(input),
-        Error,
-        'Invalid model id property type'
+      const actual = getDatastoreValueTypeForIdProperty(
+        input,
+        GeoNamespace.Core,
+        'Shapes'
       )
+      const expected = DatastoreValueType.number
+
+      assert.strictEqual(actual, expected)
+    })
+
+    it('should return string when modelIdPropertyType is UniqueId', () => {
+      const input = makeContext(PropertyType.UniqueId)
+
+      const actual = getDatastoreValueTypeForIdProperty(
+        input,
+        GeoNamespace.Core,
+        'Shapes'
+      )
+      const expected = DatastoreValueType.string
+
+      assert.strictEqual(actual, expected)
     })
   })
 
-  describe('#getForeignKeyProperty()', () => {
-    it('should return property with dataType Uuid when config modelIdPropertyType is UniqueId', () => {
-      const input = {
-        context: {
-          config: {
-            [GeoNamespace.Core]: { modelIdPropertyType: PropertyType.UniqueId },
-          } as unknown as GeoConfig,
-        } as CommonContext<GeoConfig>,
-        model: (() => ({})) as unknown as ModelType<any>,
-      }
+  describe('#getIdForKey()', () => {
+    it('should return deterministic uuid string for UniqueId', () => {
+      const input = makeContext(PropertyType.UniqueId)
 
-      const actual = getForeignKeyProperty(input.context, input.model)
-      const config = actual.getConfig() as { dataType: ForeignKeyDataType }
-
-      assert.strictEqual(config.dataType, ForeignKeyDataType.Uuid)
-    })
-
-    it('should return property with dataType String when config modelIdPropertyType is Text', () => {
-      const input = {
-        context: {
-          config: {
-            [GeoNamespace.Core]: { modelIdPropertyType: PropertyType.Text },
-          } as unknown as GeoConfig,
-        } as CommonContext<GeoConfig>,
-        model: (() => ({})) as unknown as ModelType<any>,
-      }
-
-      const actual = getForeignKeyProperty(input.context, input.model)
-      const config = actual.getConfig() as { dataType: ForeignKeyDataType }
-
-      assert.strictEqual(config.dataType, ForeignKeyDataType.String)
-    })
-
-    it('should return property with dataType Integer when config modelIdPropertyType is Integer', () => {
-      const input = {
-        context: {
-          config: {
-            [GeoNamespace.Core]: { modelIdPropertyType: PropertyType.Integer },
-          } as unknown as GeoConfig,
-        } as CommonContext<GeoConfig>,
-        model: (() => ({})) as unknown as ModelType<any>,
-      }
-
-      const actual = getForeignKeyProperty(input.context, input.model)
-      const config = actual.getConfig() as { dataType: ForeignKeyDataType }
-
-      assert.strictEqual(config.dataType, ForeignKeyDataType.Integer)
-    })
-
-    it('should merge optional config with dataType when config is provided', () => {
-      const input = {
-        context: {
-          config: { [GeoNamespace.Core]: {} } as unknown as GeoConfig,
-        } as CommonContext<GeoConfig>,
-        model: (() => ({})) as unknown as ModelType<any>,
-        config: { required: false },
-      }
-
-      const actual = getForeignKeyProperty(
-        input.context,
-        input.model,
-        input.config
+      const actual = getIdForKey(
+        input,
+        GeoNamespace.Core,
+        'Countries',
+        'country:US'
       )
-      const cfg = actual.getConfig() as {
-        dataType: ForeignKeyDataType
-        required?: boolean
-      }
+      const expected = getIdForKey(
+        input,
+        GeoNamespace.Core,
+        'Countries',
+        'country:US'
+      )
 
-      assert.strictEqual(cfg.dataType, ForeignKeyDataType.Uuid)
-      assert.strictEqual(cfg.required, false)
+      assert.isString(actual)
+      assert.strictEqual(actual, expected)
     })
 
-    it('should throw when context config modelIdPropertyType is invalid', () => {
-      const input = {
-        context: {
-          config: {
-            [GeoNamespace.Core]: { modelIdPropertyType: 'invalid' },
-          } as unknown as GeoConfig,
-        } as CommonContext<GeoConfig>,
-        model: (() => ({})) as unknown as ModelType<any>,
-      }
+    it('should return deterministic integer for Integer', () => {
+      const input = makeContext(PropertyType.Integer)
 
-      assert.throws(
-        () => getForeignKeyProperty(input.context, input.model),
-        Error,
-        'Invalid model id property type'
+      const actual = getIdForKey(
+        input,
+        GeoNamespace.Core,
+        'Countries',
+        'country:US'
       )
+      const expected = getIdForKey(
+        input,
+        GeoNamespace.Core,
+        'Countries',
+        'country:US'
+      )
+
+      assert.isNumber(actual)
+      assert.strictEqual(actual, expected)
+    })
+
+    it('should return deterministic string for Text', () => {
+      const input = makeContext(PropertyType.Text)
+
+      const actual = getIdForKey(
+        input,
+        GeoNamespace.Core,
+        'Countries',
+        'country:US'
+      )
+      const expected = getIdForKey(
+        input,
+        GeoNamespace.Core,
+        'Countries',
+        'country:US'
+      )
+
+      assert.isString(actual)
+      assert.strictEqual(actual, expected)
+    })
+  })
+
+  describe('#keepSearchUntilMaxResultsOrNoPage()', () => {
+    it('should pass page token on subsequent searches and concatenate instances', async () => {
+      const inst1 = { id: '1' } as unknown as OrmModelInstance<any>
+      const inst2 = { id: '2' } as unknown as OrmModelInstance<any>
+      const searchStub = sinon.stub().resolves({
+        instances: [inst2],
+        page: undefined,
+      })
+      const model = { search: searchStub } as unknown as OrmModel<any>
+
+      const actual = await keepSearchUntilMaxResultsOrNoPage(
+        model,
+        { query: [] },
+        10,
+        { instances: [inst1], page: 'cursor-2' },
+        [inst1]
+      )
+      const expected = [inst1, inst2]
+
+      assert.deepEqual(actual, expected)
+      assert.strictEqual(searchStub.callCount, 1)
+      assert.strictEqual(searchStub.firstCall.args[0].page, 'cursor-2')
+      assert.strictEqual(searchStub.firstCall.args[0].take, 9)
     })
   })
 

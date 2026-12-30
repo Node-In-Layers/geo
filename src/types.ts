@@ -1,26 +1,21 @@
-import { PropertyType } from 'functional-models'
-import { Config } from '@node-in-layers/core'
+import { ConfigWith } from '@node-in-layers/core'
+import type { CleanupDomainConfig } from './cleanup/types.js'
+import type { PopulateDomainConfig } from './populate/types.js'
 
 export enum GeoNamespace {
   Core = '@node-in-layers/geo',
   Measurements = '@node-in-layers/geo/measurements',
+  Populate = '@node-in-layers/geo/populate',
+  Census = '@node-in-layers/geo/census',
+  Cleanup = '@node-in-layers/geo/cleanup',
 }
 
-export type GeoConfigProps = Readonly<{
-  /**
-   * The type of ids that are used throughout the system. Defaults to UniqueId.
-   * Effects primary keys and foreign keys.
-   */
-  modelIdPropertyType?:
-    | PropertyType.Integer
-    | PropertyType.Text
-    | PropertyType.UniqueId
-}>
+/**
+ * Combined Geo domain config slices. Compose into a system with `ConfigWith<[GeoConfigProps, ...]>`.
+ */
+export type GeoConfigProps = PopulateDomainConfig & CleanupDomainConfig
 
-export type GeoConfig = Config & GeoConfigProps
-
-export enum ForeignKeyDataType {
-  Uuid = 'uuid',
-  String = 'string',
-  Integer = 'integer',
-}
+/**
+ * Full system config including optional Geo domain config slices.
+ */
+export type GeoConfig = ConfigWith<[PopulateDomainConfig, CleanupDomainConfig]>

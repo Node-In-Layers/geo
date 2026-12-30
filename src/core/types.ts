@@ -4,7 +4,11 @@ import {
   OrmModelInstance,
   PrimaryKeyType,
 } from 'functional-models'
-import { CrossLayerProps, ModelCrudsFunctions } from '@node-in-layers/core'
+import {
+  CrossLayerProps,
+  LayerFunction,
+  ModelCrudsFunctions,
+} from '@node-in-layers/core'
 import { GeoNamespace } from '../types.js'
 
 /** Base 10 for coordinate scaling (latInt/lonInt). */
@@ -55,6 +59,27 @@ export const GEO_KEY_SENTINEL = 1
 export const GEO_PROTOCOL_LAT_WIDTH = 9
 /** Decimal width of lon protocol value (always 9 digits, excluding sentinel). */
 export const GEO_PROTOCOL_LON_WIDTH = 9
+
+/** Minimal GeoJSON types for boundary sources. */
+export type GeoJsonPosition = [number, number]
+export type GeoJsonPolygon = {
+  type: 'Polygon'
+  coordinates: GeoJsonPosition[][]
+}
+export type GeoJsonMultiPolygon = {
+  type: 'MultiPolygon'
+  coordinates: GeoJsonPosition[][][]
+}
+export type GeoJsonGeometry = GeoJsonPolygon | GeoJsonMultiPolygon
+export type GeoJsonFeature = {
+  type: 'Feature'
+  geometry: GeoJsonGeometry
+  properties: Readonly<Record<string, unknown>>
+}
+export type GeoJsonFeatureCollection = {
+  type: 'FeatureCollection'
+  features: ReadonlyArray<GeoJsonFeature>
+}
 
 /**
  * A single coordinate (lat or lon) as a normalized string.
@@ -152,7 +177,7 @@ export type BoundingBox = Readonly<{
 /**
  * Base type for all geo models. Every model has id, upscaled lat/lon (Lat, Lon),
  * required latInt/lonInt for efficient range queries, and optional timestamps.
- * Formats cohere: lat/lon and latInt/lonInt represent the same coordinate.
+ * Polygon data lives in the Shapes table; geo entities reference it by shapeId.
  *
  * - **lat, lon (Lat, Lon):** Upscaled coord components; normalized 6-decimal string form in storage.
  * - **latInt, lonInt (CoordinateProtocol):** Sentinel-prefixed fixed-width int (lat 1_000_000_000..1_180_000_000,
@@ -160,12 +185,45 @@ export type BoundingBox = Readonly<{
  */
 export type GeoModel = Readonly<{
   id: PrimaryKeyType
-  lat: Lat
-  lon: Lon
+  lat: CoordinateString
+  lon: CoordinateString
   latInt: CoordinateProtocol
   lonInt: CoordinateProtocol
+  shapeId?: PrimaryKeyType
   createdAt?: string
   updatedAt?: string
+}>
+
+/** Arbitrary closed polygon as list of coordinates. First vertex need not repeat at end. */
+export type GeoPolygon = ReadonlyArray<Coordinate>
+
+/** GeoJSON array of positions for a ring or line. */
+export type GeoJsonCoordinates = ReadonlyArray<GeoJsonPosition>
+
+/** Stored polygon; referenced by geo entities via shapeId. Stored as GeoJSON [lon, lat][] */
+export type Shape = Readonly<{
+  id: PrimaryKeyType
+  geoJson: GeoJsonCoordinates
+  /**
+   * True if the shape crosses the antimeridian.
+   */
+  crossesAntimeridian: boolean
+  /**
+   * The latitude top of a bounding box with the optimized Coordinate Protocol
+   */
+  latTopInt: CoordinateProtocol
+  /**
+   * The latitude bottom of a bounding box with the optimized Coordinate Protocol
+   */
+  latBottomInt: CoordinateProtocol
+  /**
+   * The longitude left of a bounding box with the optimized Coordinate Protocol
+   */
+  lonLeftInt: CoordinateProtocol
+  /**
+   * The longitude right of a bounding box with the optimized Coordinate Protocol
+   */
+  lonRightInt: CoordinateProtocol
 }>
 
 /** Country: top-level geo entity. id/lat/lon from GeoModel; name and ISO codes. */
@@ -180,19 +238,32 @@ export type Country = GeoModel &
 export type StateProvince = GeoModel &
   Readonly<{
     name: string
+    /** FIPS or other numeric/opaque code (e.g. US Census STATEFP). */
     code: string
+    /** Two-letter abbreviation (e.g. US: AL, NY, TN). Used for display and matching. */
+    stateCode: string
     countryId: PrimaryKeyType
   }>
 
-/** City: place within a state/province and country. Optional population. */
+/** County: subdivision of a state/province (e.g. US Census county). */
+export type County = GeoModel &
+  Readonly<{
+    name: string
+    code: string
+    stateProvinceId: PrimaryKeyType
+    countryId: PrimaryKeyType
+  }>
+
+/** City: place within a state/province and country; countyId optional (set when TIGER PLACE has COUNTYFP). */
 export type City = GeoModel &
   Readonly<{
     name: string
     stateProvinceId: PrimaryKeyType
     countryId: PrimaryKeyType
+    countyId?: PrimaryKeyType
   }>
 
-/** PostalCode: code (e.g. ZIP) for a locale; references city, state/province, country. */
+/** PostalCode: code (e.g. ZIP); references city, state/province, country. USPS data does not provide county. */
 export type PostalCode = GeoModel &
   Readonly<{
     code: string
@@ -214,15 +285,14 @@ export type Location = GeoModel &
     cityId: PrimaryKeyType
     stateProvinceId: PrimaryKeyType
     countryId: PrimaryKeyType
+    countyId?: PrimaryKeyType
     postalCode?: string
     city?: string
     stateProvince?: string
     country?: string
+    county?: string
     metadata?: Metadata
   }>
-
-/** Arbitrary closed polygon as list of coordinates. First vertex need not repeat at end. */
-export type GeoPolygon = ReadonlyArray<Coordinate>
 
 export type QueryBoundingBoxOfGeoModelsProps<T extends GeoModel> = Readonly<{
   model: OrmModel<T>
@@ -232,7 +302,26 @@ export type QueryBoundingBoxOfGeoModelsProps<T extends GeoModel> = Readonly<{
   }>
 }>
 
+export type QueryModelsWithinPolygonProps<T extends GeoModel> = Readonly<{
+  model: OrmModel<T>
+  polygon: GeoPolygon
+  options?: Readonly<{
+    maxResults?: number
+  }>
+}>
+
 export type GeoCoreServices = Readonly<{
+  /**
+   * Gets all of the type of model that can be found within a given polygon.
+   * @param props - The properties of the query.
+   * @param crossLayerProps - The cross layer properties.
+   * @returns The results of the query.
+   */
+  queryModelsWithinPolygon: <T extends GeoModel>(
+    props: QueryModelsWithinPolygonProps<T>,
+    crossLayerProps?: CrossLayerProps
+  ) => Promise<ReadonlyArray<OrmModelInstance<T>>>
+
   /**
    * Queries all of the models of the given type within a bounding box.
    */
@@ -240,30 +329,56 @@ export type GeoCoreServices = Readonly<{
     props: QueryBoundingBoxOfGeoModelsProps<T>,
     crossLayerProps?: CrossLayerProps
   ) => Promise<ReadonlyArray<OrmModelInstance<T>>>
+  /**
+   * Creates a new shape. Handles creating the bounding box integers.
+   */
+  createShape: LayerFunction<
+    ({
+      id,
+      geoJson,
+    }: {
+      id?: PrimaryKeyType
+      geoJson: GeoJsonCoordinates
+    }) => Promise<OrmModelInstance<Shape>>
+  >
+  /**
+   * Finds all shapes that contain a given coordinate.
+   */
+  findShapesWithCoordinateInside: LayerFunction<
+    ({
+      coordinate,
+    }: {
+      coordinate: Coordinate
+    }) => Promise<ReadonlyArray<Shape>>
+  >
 }>
 
 export type GeoCoreServicesLayer = Readonly<{
-  [GeoNamespace.Core]: GeoCoreServices
-}> & {
-  cruds: {
-    Countries: ModelCrudsFunctions<Country>
-    StateProvinces: ModelCrudsFunctions<StateProvince>
-    Cities: ModelCrudsFunctions<City>
-    PostalCodes: ModelCrudsFunctions<PostalCode>
-    Locations: ModelCrudsFunctions<Location>
+  [GeoNamespace.Core]: GeoCoreServices & {
+    cruds: {
+      Countries: ModelCrudsFunctions<Country>
+      StateProvinces: ModelCrudsFunctions<StateProvince>
+      Counties: ModelCrudsFunctions<County>
+      Cities: ModelCrudsFunctions<City>
+      PostalCodes: ModelCrudsFunctions<PostalCode>
+      Locations: ModelCrudsFunctions<Location>
+      Shapes: ModelCrudsFunctions<Shape>
+    }
   }
-}
+}>
 
 export type GeoCoreFeatures = Readonly<Record<string, object>>
 
 export type GeoCoreFeaturesLayer = Readonly<{
-  [GeoNamespace.Core]: GeoCoreFeatures
-}> & {
-  cruds: {
-    Countries: ModelCrudsFunctions<Country>
-    StateProvinces: ModelCrudsFunctions<StateProvince>
-    Cities: ModelCrudsFunctions<City>
-    PostalCodes: ModelCrudsFunctions<PostalCode>
-    Locations: ModelCrudsFunctions<Location>
+  [GeoNamespace.Core]: GeoCoreFeatures & {
+    cruds: {
+      Countries: ModelCrudsFunctions<Country>
+      StateProvinces: ModelCrudsFunctions<StateProvince>
+      Counties: ModelCrudsFunctions<County>
+      Cities: ModelCrudsFunctions<City>
+      PostalCodes: ModelCrudsFunctions<PostalCode>
+      Locations: ModelCrudsFunctions<Location>
+      Shapes: ModelCrudsFunctions<Shape>
+    }
   }
-}
+}>

@@ -1,7 +1,7 @@
 import { assert } from 'chai'
 import { DataNamespace } from '@node-in-layers/data'
 import {
-  App,
+  Domain,
   Config,
   CoreNamespace,
   loadSystem,
@@ -22,15 +22,15 @@ import {
 const setup = async () => {
   const coreModule = (await import(
     '../../../src/core/index.js'
-  )) as unknown as App
+  )) as unknown as Domain
   const dataModule = (await import(
     '@node-in-layers/data/index.js'
-  )) as unknown as App
+  )) as unknown as Domain
   const config = {
     environment: 'unit-test',
     systemName: 'unit-test',
     [CoreNamespace.root]: {
-      apps: [dataModule, coreModule],
+      domains: [dataModule, coreModule],
       logging: {
         logLevel: LogLevelNames.silent,
         logFormat: LogFormat.json,

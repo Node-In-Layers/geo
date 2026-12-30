@@ -5,27 +5,23 @@ import {
   GEO_LAT_DEG_MIN,
   GEO_LON_DEG_MAX,
   GEO_LON_DEG_MIN,
-  GeoModel,
   type BoundingBox,
   type GeoPolygon,
   type Coordinate,
 } from '../core/types.js'
 import {
   convertCoordinate,
-  convertCoordComponent,
   createBoundingBox,
   parseCoordComponent,
 } from '../core/libs.js'
 import { normalizeLon } from '../core/libs-internal.js'
-import type { Distance, DistanceInUnit } from './types.js'
+import type { Distance, DistanceInUnit, DistanceValueForUnit } from './types.js'
 import { DistanceUnit } from './types.js'
 
 /** Degrees in a half turn (for radian conversion: deg * Math.PI / DEGREES_PER_HALF_TURN). */
 const DEGREES_PER_HALF_TURN = GEO_LON_DEG_MAX
 /** Degrees in one full longitude turn (0–360). */
 const DEGREES_PER_TURN = 360
-/** Minimum polygon vertices for a valid polygon (triangle). */
-const MIN_POLYGON_VERTS = 3
 
 const EARTH_RADIUS_M = 6_371_000
 const METERS_PER_DEGREE_LAT = (Math.PI / DEGREES_PER_HALF_TURN) * EARTH_RADIUS_M
@@ -188,7 +184,7 @@ export const getDistanceBetweenHaversine = <U extends DistanceUnit>(
   point1: Coordinate,
   point2: Coordinate,
   unit: U
-): DistanceInUnit<U> => {
+): DistanceValueForUnit<U> => {
   const p1 = convertCoordinate(point1, CoordFormat.Float)
   const p2 = convertCoordinate(point2, CoordFormat.Float)
   const φ1 = (p1.lat * Math.PI) / DEGREES_PER_HALF_TURN
@@ -204,44 +200,7 @@ export const getDistanceBetweenHaversine = <U extends DistanceUnit>(
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 
   const metersValue = EARTH_RADIUS_M * c
-  return convertDistance(distance(metersValue, DistanceUnit.Meters), unit)
-}
-
-/**
- * True if the point is inside the bounding box (inclusive). Handles anti-meridian:
- * when box crosses ±180°, inside means lon >= leftLon || lon <= rightLon.
- */
-export const isPointInBoundingBox = (
-  point: Coordinate,
-  box: BoundingBox
-): boolean => {
-  const { lat, lon } = convertCoordinate(point, CoordFormat.Float)
-  const minLat = convertCoordComponent(
-    box.bottomLeft.lat,
-    CoordKind.Lat,
-    CoordFormat.Float
-  ) as number
-  const maxLat = convertCoordComponent(
-    box.topLeft.lat,
-    CoordKind.Lat,
-    CoordFormat.Float
-  ) as number
-  const leftLon = convertCoordComponent(
-    box.topLeft.lon,
-    CoordKind.Lon,
-    CoordFormat.Float
-  ) as number
-  const rightLon = convertCoordComponent(
-    box.topRight.lon,
-    CoordKind.Lon,
-    CoordFormat.Float
-  ) as number
-  const inLat = lat >= minLat && lat <= maxLat
-  const crossing = leftLon > rightLon
-  const inLon = crossing
-    ? lon >= leftLon || lon <= rightLon
-    : lon >= leftLon && lon <= rightLon
-  return inLat && inLon
+  return convertDistance(distance(metersValue, DistanceUnit.Meters), unit).value
 }
 
 /**
@@ -258,93 +217,6 @@ export const isPointWithinDistance = (
 ): boolean => {
   const meters = convertDistance(d, DistanceUnit.Meters).value
   return (
-    getDistanceBetweenHaversine(center, point, DistanceUnit.Meters).value <=
-    meters
+    getDistanceBetweenHaversine(center, point, DistanceUnit.Meters) <= meters
   )
-}
-
-/**
- * Bounding box that contains all points of the polygon. Returns corner-based BoundingBox.
- * When polygon crosses the anti-meridian (±180°), returns a box with topLeft.lon > topRight.lon.
- */
-export const boundingBoxFromPolygon = (polygon: GeoPolygon): BoundingBox => {
-  if (polygon.length === 0) {
-    throw new Error('Polygon is empty')
-  }
-  const first = convertCoordinate(polygon[0], CoordFormat.Float)
-  const { minLat, maxLat, minLon, maxLon } = polygon.reduce(
-    (acc, pt) => {
-      const p = convertCoordinate(pt, CoordFormat.Float)
-      return {
-        minLat: Math.min(acc.minLat, p.lat),
-        maxLat: Math.max(acc.maxLat, p.lat),
-        minLon: Math.min(acc.minLon, p.lon),
-        maxLon: Math.max(acc.maxLon, p.lon),
-      }
-    },
-    {
-      minLat: first.lat,
-      maxLat: first.lat,
-      minLon: first.lon,
-      maxLon: first.lon,
-    }
-  )
-  const lonSpan = maxLon - minLon
-  const crossing = lonSpan > DEGREES_PER_HALF_TURN
-  const westLon = crossing ? maxLon : minLon
-  const eastLon = crossing ? minLon : maxLon
-  const topLeft: Coordinate = {
-    lat: parseCoordComponent(maxLat, CoordKind.Lat),
-    lon: parseCoordComponent(westLon, CoordKind.Lon),
-  }
-  const topRight: Coordinate = {
-    lat: parseCoordComponent(maxLat, CoordKind.Lat),
-    lon: parseCoordComponent(eastLon, CoordKind.Lon),
-  }
-  const bottomLeft: Coordinate = {
-    lat: parseCoordComponent(minLat, CoordKind.Lat),
-    lon: parseCoordComponent(westLon, CoordKind.Lon),
-  }
-  const bottomRight: Coordinate = {
-    lat: parseCoordComponent(minLat, CoordKind.Lat),
-    lon: parseCoordComponent(eastLon, CoordKind.Lon),
-  }
-  return createBoundingBox({ topLeft, topRight, bottomLeft, bottomRight })
-}
-
-/**
- * True if the point is inside the polygon (ray-casting). Polygon is closed implicitly.
- * Normalizes longitudes to the first vertex so polygons crossing the anti-meridian work.
- */
-export const isPointInPolygon = (
-  point: Coordinate,
-  polygon: GeoPolygon
-): boolean => {
-  if (polygon.length < MIN_POLYGON_VERTS) {
-    return false
-  }
-  const ref = convertCoordinate(polygon[0], CoordFormat.Float)
-  const { lat: py, lon: px } = convertCoordinate(point, CoordFormat.Float)
-  const pxNorm = normalizeLon(px, ref.lon)
-  const n = polygon.length
-  const indices = Array.from({ length: n }, (_, i) => i)
-  return indices.reduce((inside, i) => {
-    const j = (i - 1 + n) % n
-    const vi = convertCoordinate(polygon[i], CoordFormat.Float)
-    const vj = convertCoordinate(polygon[j], CoordFormat.Float)
-    const xi = normalizeLon(vi.lon, ref.lon)
-    const yi = vi.lat
-    const xj = normalizeLon(vj.lon, ref.lon)
-    const yj = vj.lat
-    const intersect =
-      yi > py !== yj > py && pxNorm < ((xj - xi) * (py - yi)) / (yj - yi) + xi
-    return intersect ? !inside : inside
-  }, false)
-}
-
-export const filterModelsWithinPolygon = (
-  models: ReadonlyArray<GeoModel>,
-  polygon: GeoPolygon
-): ReadonlyArray<GeoModel> => {
-  return models.filter(model => isPointInPolygon(model, polygon))
 }

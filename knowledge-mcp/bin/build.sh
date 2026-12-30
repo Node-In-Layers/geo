@@ -11,7 +11,12 @@ rm -Rf ./node_modules/@node-in-layers/geo
 mkdir -p ./node_modules/@node-in-layers/geo
 cp -R ../dist/* ./node_modules/@node-in-layers/geo/
 
+# Generate minified entries.json from manifest + markdown
+node ./bin/build-entries.mjs
+
 npm run tsc -- -p ./tsconfig.json
+mkdir -p ./dist/knowledge
+cp ./src/knowledge/entries.json ./dist/knowledge/entries.json
 node - <<'NODE'
 const fs = require('fs');
 const geoPkg = JSON.parse(fs.readFileSync('../package.json','utf8'));

@@ -1,0 +1,72 @@
+[
+  {
+    "id": "geo-config",
+    "name": "Config: Add Geo Domains and Config Slices",
+    "description": "Configure @node-in-layers/geo domains and domain config slices with ConfigWith in config.base.mts.",
+    "tags": ["config", "domains", "geo"],
+    "file": "entries/01-config.md"
+  },
+  {
+    "id": "geo-wiring",
+    "name": "Query Core Geo Models with CRUDs",
+    "description": "Wire GeoCoreServicesLayer into a service and query core Geo models via cruds.",
+    "tags": ["services", "cruds", "models", "geo"],
+    "file": "entries/02-wiring-and-cruds.md"
+  },
+  {
+    "id": "geo-coords",
+    "name": "Coordinates and Protocol Integers",
+    "description": "Parse raw coordinates and convert between String, Protocol (latInt/lonInt), and Float formats.",
+    "tags": ["coordinates", "protocol", "latInt", "lonInt", "geo"],
+    "file": "entries/03-coordinates-and-protocol.md"
+  },
+  {
+    "id": "geo-shapes",
+    "name": "Bounding Boxes and Shapes",
+    "description": "Create a BoundingBox, save a Shape, and find stored Shapes containing a coordinate.",
+    "tags": ["bounding-box", "shapes", "geojson", "geo"],
+    "file": "entries/04-bounding-box-and-shapes.md"
+  },
+  {
+    "id": "geo-core",
+    "name": "Core Spatial Queries, Geometry Libs, and Deterministic Keys",
+    "description": "Query models by bounding box or polygon, use geometry/GeoJSON libs, and generate deterministic entity IDs.",
+    "tags": ["core", "services", "libs", "spatial", "geo"],
+    "file": "entries/05-core-services-and-libs.md"
+  },
+  {
+    "id": "geo-measurements",
+    "name": "Measurements: Distances, Circles, and Radius Queries",
+    "description": "Create typed distances, calculate Haversine distances, build circles/squares, and query models within a radius.",
+    "tags": ["measurements", "distance", "haversine", "services", "geo"],
+    "file": "entries/06-measurements.md"
+  },
+  {
+    "id": "geo-census",
+    "name": "Census: US Census TIGER Ingestion and Streaming",
+    "description": "Run Census TIGER ingestion features or stream and parse TIGER shapefiles directly.",
+    "tags": ["census", "tiger", "shapefile", "features", "geo"],
+    "file": "entries/07-census.md"
+  },
+  {
+    "id": "geo-populate",
+    "name": "Populate: Hierarchical Geography Sync",
+    "description": "Sync countries and US states, counties, cities, and ZIP codes in hierarchical order.",
+    "tags": ["populate", "sync", "zipcodes", "features", "geo"],
+    "file": "entries/08-populate.md"
+  },
+  {
+    "id": "geo-cleanup",
+    "name": "Cleanup: Sweep Unreferenced Shapes",
+    "description": "Sweep orphaned Shapes records from a feature.",
+    "tags": ["cleanup", "shapes", "features", "geo"],
+    "file": "entries/09-cleanup.md"
+  },
+  {
+    "id": "geo-types",
+    "name": "Exported Types, Enums, and Layer Contracts",
+    "description": "Public enums, models, config slices, and service/feature layer types exported from @node-in-layers/geo.",
+    "tags": ["types", "contracts", "enums", "geo"],
+    "file": "entries/10-exported-types.md"
+  }
+]

@@ -59,7 +59,7 @@ const validConfig1 = () => ({
   environment: 'unit-test',
   systemName: 'nil-core',
   [CoreNamespace.root]: {
-    apps: [
+    domains: [
       {
         name: 'test',
       },
@@ -76,7 +76,7 @@ const validConfig2 = () => ({
   environment: 'unit-test',
   systemName: 'nil-core',
   [CoreNamespace.root]: {
-    apps: [
+    domains: [
       {
         name: 'fakeapp',
         services: {
@@ -105,7 +105,7 @@ const validConfig3 = () => ({
   environment: 'unit-test',
   systemName: 'nil-core',
   [CoreNamespace.root]: {
-    apps: [
+    domains: [
       {
         name: 'fakeapp',
         services: {

@@ -12,40 +12,53 @@ import {
   LatIntProperty,
   LonIntProperty,
 } from '../../libs.js'
-import {
-  getForeignKeyProperty,
-  getModelIdProperty,
-} from '../../libs-internal.js'
 import { GeoConfig, GeoNamespace } from '../../types.js'
 
-export const create = ({ context, Model, getModel }: ModelProps<GeoConfig>) => {
+export const create = ({
+  Model,
+  getModel,
+  getPrimaryKeyProperty,
+  getForeignKeyProperty,
+}: ModelProps<GeoConfig>) => {
   return Model<Location>({
     pluralName: 'Locations',
     singularName: 'Location',
     namespace: GeoNamespace.Core,
     primaryKeyName: 'id',
     properties: {
-      id: getModelIdProperty(context)({ required: true }),
+      id: getPrimaryKeyProperty(GeoNamespace.Core, 'Locations', {
+        required: true,
+      }),
       name: TextProperty({ required: true }),
       postalCodeId: getForeignKeyProperty(
-        context,
+        GeoNamespace.Core,
+        'PostalCodes',
         getModel(GeoNamespace.Core, 'PostalCodes'),
         { required: true }
       ),
       cityId: getForeignKeyProperty(
-        context,
+        GeoNamespace.Core,
+        'Cities',
         getModel(GeoNamespace.Core, 'Cities'),
         { required: true }
       ),
       stateProvinceId: getForeignKeyProperty(
-        context,
+        GeoNamespace.Core,
+        'StateProvinces',
         getModel(GeoNamespace.Core, 'StateProvinces'),
         { required: true }
       ),
       countryId: getForeignKeyProperty(
-        context,
+        GeoNamespace.Core,
+        'Countries',
         getModel(GeoNamespace.Core, 'Countries'),
         { required: true }
+      ),
+      countyId: getForeignKeyProperty(
+        GeoNamespace.Core,
+        'Counties',
+        getModel(GeoNamespace.Core, 'Counties'),
+        { required: false }
       ),
       lat: LatProperty(),
       lon: LonProperty(),
@@ -55,6 +68,13 @@ export const create = ({ context, Model, getModel }: ModelProps<GeoConfig>) => {
       city: TextProperty(),
       stateProvince: TextProperty(),
       country: TextProperty(),
+      county: TextProperty(),
+      shapeId: getForeignKeyProperty(
+        GeoNamespace.Core,
+        'Shapes',
+        getModel(GeoNamespace.Core, 'Shapes'),
+        { required: false }
+      ),
       metadata: ObjectProperty<Metadata>(),
       createdAt: DatetimeProperty({ autoNow: true }),
       updatedAt: LastModifiedDateProperty({ autoNow: true }),

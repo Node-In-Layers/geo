@@ -1,6 +1,6 @@
 import { OrmModel, OrmModelInstance } from 'functional-models'
 import { CrossLayerProps } from '@node-in-layers/core'
-import { Coordinate, GeoModel, GeoPolygon } from '../core/types.js'
+import { Coordinate, GeoModel } from '../core/types.js'
 import { GeoNamespace } from '../types.js'
 
 export enum DistanceUnit {
@@ -12,6 +12,7 @@ export enum DistanceUnit {
 
 /** Branded non-negative distance in meters. */
 export type DistanceMeters = number & Readonly<{ __brand: 'DistanceMeters' }>
+
 /** Branded non-negative distance in kilometers. */
 export type DistanceKilometers = number &
   Readonly<{
@@ -47,14 +48,6 @@ export type Distance =
   | DistanceInUnit<DistanceUnit.Miles>
   | DistanceInUnit<DistanceUnit.Feet>
 
-export type QueryModelsWithinPolygonProps<T extends GeoModel> = Readonly<{
-  model: OrmModel<T>
-  polygon: GeoPolygon
-  options?: Readonly<{
-    maxResults?: number
-  }>
-}>
-
 export type QueryModelsFromDistanceProps<T extends GeoModel> = Readonly<{
   model: OrmModel<T>
   center: Coordinate
@@ -65,17 +58,6 @@ export type QueryModelsFromDistanceProps<T extends GeoModel> = Readonly<{
 }>
 
 export type MeasurementsServices = Readonly<{
-  /**
-   * Gets all of the type of model that can be found within a given polygon.
-   * @param props - The properties of the query.
-   * @param crossLayerProps - The cross layer properties.
-   * @returns The results of the query.
-   */
-  queryModelsWithinPolygon: <T extends GeoModel>(
-    props: QueryModelsWithinPolygonProps<T>,
-    crossLayerProps?: CrossLayerProps
-  ) => Promise<ReadonlyArray<OrmModelInstance<T>>>
-
   /**
    * Gets all of the type of model that can be found within a given distance from a given center.
    * @param props - The properties of the query.

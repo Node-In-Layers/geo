@@ -17,7 +17,7 @@
     "argparse": "^2.0.1",
     "es-main": "^1.4.0",
     "@node-in-layers/geo": "file:..",
-    "@node-in-layers/mcp-server": "^2.2.6",
+    "@node-in-layers/mcp-server": "^2.7.0",
     "lodash": "^4.17.21",
     "zod": "^4.1.12"
   },

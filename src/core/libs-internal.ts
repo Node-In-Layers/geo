@@ -1,8 +1,9 @@
 /**
  * Internal libs: not re-exported from the package. For implementation details
- * (e.g. coordinate parsing, degree-space longitude normalization, combined geo key, bbox query building)
- * used by anti-meridian and other logic. Keeps the public API in libs.ts as re-exports only.
+ * (e.g. coordinate parsing, degree-space longitude normalization, combined geo key, bbox query building,
+ * deterministic UUID5 keys for bulk insert/upsert). Keeps the public API in libs.ts as re-exports only.
  */
+import { v5 } from 'uuid'
 import {
   EqualitySymbol,
   DatastoreValueType,
@@ -22,6 +23,8 @@ import {
   GEO_LON_INT_MIN,
   CoordKind,
   CoordFormat,
+  type GeoJsonPosition,
+  type GeoJsonGeometry,
   type BoundingBox,
   type CoordComponent,
   type CoordComponentFor,
@@ -29,14 +32,96 @@ import {
   type CoordinateString,
   type CoordinateProtocol,
   type CoordinateFloat,
+  type GeoJsonCoordinates,
+  type GeoPolygon,
   type Lat,
   type Lon,
+  Shape,
+  GeoModel,
 } from './types.js'
 
 const MAX_RESULTS = 100000
 
+/** Degrees in a half turn (for radian conversion: deg * Math.PI / DEGREES_PER_HALF_TURN). */
+const DEGREES_PER_HALF_TURN = GEO_LON_DEG_MAX
+
 const _SCALE_BASE = 10
 const DECIMAL_SCALE = _SCALE_BASE ** GEO_DECIMAL_PLACES
+
+const MIN_POLYGON_VERTS = 3
+
+export const createShapeFromGeoJsonCoordinates = (
+  geoJson: GeoJsonCoordinates
+): Omit<Shape, 'id'> => {
+  const polygon = geoJsonRingToPolygon(geoJson)
+  const boundingBox = boundingBoxFromPolygon(polygon)
+  const crossesAntimeridian = isBoundingBoxCrossingAntiMeridian(boundingBox)
+  const latTopInt = convertCoordComponent(
+    boundingBox.topLeft.lat,
+    CoordKind.Lat,
+    CoordFormat.Protocol
+  )
+  const latBottomInt = convertCoordComponent(
+    boundingBox.bottomRight.lat,
+    CoordKind.Lat,
+    CoordFormat.Protocol
+  )
+  const lonLeftInt = convertCoordComponent(
+    boundingBox.bottomLeft.lon,
+    CoordKind.Lon,
+    CoordFormat.Protocol
+  )
+  const lonRightInt = convertCoordComponent(
+    boundingBox.topRight.lon,
+    CoordKind.Lon,
+    CoordFormat.Protocol
+  )
+  return {
+    geoJson: geoJson,
+    crossesAntimeridian,
+    latTopInt,
+    latBottomInt,
+    lonLeftInt,
+    lonRightInt,
+  }
+}
+
+/** Convert GeoJSON position array [lon, lat] to our Coordinate. */
+export const geoJsonPositionToCoordinate = (
+  pos: GeoJsonPosition
+): Coordinate => ({
+  lat: parseCoordComponent(pos[1], CoordKind.Lat),
+  lon: parseCoordComponent(pos[0], CoordKind.Lon),
+})
+
+/** Convert a GeoJSON ring (array of [lon, lat]) to GeoPolygon. Drops duplicate closing point. */
+export const geoJsonRingToPolygon = (
+  ring: ReadonlyArray<GeoJsonPosition>
+): GeoPolygon => {
+  if (ring.length < MIN_POLYGON_VERTS) {
+    return []
+  }
+  const first = ring[0]
+  const last = ring[ring.length - 1]
+  const isClosed =
+    first !== undefined &&
+    last !== undefined &&
+    first[0] === last[0] &&
+    first[1] === last[1]
+  const coords = isClosed ? ring.slice(0, -1) : ring
+  return coords.map(geoJsonPositionToCoordinate)
+}
+
+/** Extract first exterior ring from GeoJSON geometry to our shape. */
+export const geoJsonGeometryToShape = (geom: GeoJsonGeometry): GeoPolygon => {
+  if (geom.type === 'Polygon' && geom.coordinates[0]) {
+    return geoJsonRingToPolygon(geom.coordinates[0])
+  }
+  if (geom.type === 'MultiPolygon' && geom.coordinates[0]?.[0]) {
+    return geoJsonRingToPolygon(geom.coordinates[0][0])
+  }
+  return []
+}
 
 export const isCoordComponentString = (
   coordinate: CoordComponent
@@ -214,6 +299,18 @@ export const convertCoordinate = <F extends CoordFormat>(
     ? Readonly<{ lat: number; lon: number }>
     : Readonly<{ lat: CoordComponentFor<F>; lon: CoordComponentFor<F> }>
 }
+
+export const polygonToGeoJson = (polygon: GeoPolygon): GeoJsonCoordinates =>
+  polygon.map(c => {
+    const f = convertCoordinate(c, CoordFormat.Float)
+    return [f.lon, f.lat] as const
+  })
+
+export const geoJsonToPolygon = (geoJson: GeoJsonCoordinates): GeoPolygon =>
+  geoJson.map(([lon, lat]) => ({
+    lat: parseCoordComponent(lat, CoordKind.Lat),
+    lon: parseCoordComponent(lon, CoordKind.Lon),
+  }))
 
 const _isString = (value: string | number): value is string =>
   typeof value === 'string'
@@ -438,3 +535,242 @@ export const getBoundingBoxQueries = (
           maxResults
         ),
       ]
+
+/** Namespace for deterministic geo entity UUIDs (v5). Same key always yields same id. */
+const _GEO_UUID_NAMESPACE = v5('node-in-layers/geo', v5.DNS)
+
+/** Canonical key for a country (same as used by uuid5). */
+export const keyForCountry = (iso2: string): string =>
+  `country:${iso2.trim().toUpperCase()}`
+
+/** Canonical key for a state/province. */
+export const keyForState = (iso2: string, stateCode: string): string =>
+  `state:${iso2.trim().toUpperCase()}:${stateCode.trim()}`
+
+/** Canonical key for a county (e.g. US FIPS state + county code). */
+export const keyForCounty = (
+  iso2: string,
+  stateCode: string,
+  countyCode: string
+): string =>
+  `county:${iso2.trim().toUpperCase()}:${stateCode.trim()}:${countyCode.trim()}`
+
+/** Canonical key for a city. */
+export const keyForCity = (
+  iso2: string,
+  stateCode: string,
+  cityName: string
+): string =>
+  `city:${iso2.trim().toUpperCase()}:${stateCode.trim()}:${cityName.trim().toLowerCase()}`
+
+/** Canonical key for a postal code. */
+export const keyForPostalCode = (iso2: string, code: string): string =>
+  `postal:${iso2.trim().toUpperCase()}:${code.trim()}`
+
+/**
+ * Deterministic UUID v5 from a canonical key. Same key always yields same id (write-over / upsert).
+ */
+export const uuid5FromKey = (key: string): string =>
+  v5(key, _GEO_UUID_NAMESPACE)
+
+const DJB2_INITIAL_HASH = 5381
+const DJB2_SHIFT = 5
+
+/**
+ * Deterministic integer from a key (djb2 hash, unsigned 32-bit). Same key always yields same number.
+ * Use when modelIdPropertyType is Integer so the same entity gets the same id.
+ */
+export const integerIdFromKey = (key: string): number =>
+  Array.from({ length: key.length }, (_, i) => key.charCodeAt(i)).reduce(
+    (hash, code) => (hash << DJB2_SHIFT) + hash + code,
+    DJB2_INITIAL_HASH
+  ) >>> 0
+
+/**
+ * Deterministic string id from a key (base36 of hash). Same key always yields same string.
+ * Use when modelIdPropertyType is Text so the same entity gets the same id.
+ */
+export const textIdFromKey = (key: string): string =>
+  String(integerIdFromKey(key))
+
+/**
+ * Bounding box that contains all points of the polygon. Returns corner-based BoundingBox.
+ * When polygon crosses the anti-meridian (±180°), returns a box with topLeft.lon > topRight.lon.
+ */
+export const boundingBoxFromPolygon = (polygon: GeoPolygon): BoundingBox => {
+  if (polygon.length === 0) {
+    throw new Error('Polygon is empty')
+  }
+  const first = convertCoordinate(polygon[0], CoordFormat.Float)
+  const { minLat, maxLat, minLon, maxLon } = polygon.reduce(
+    (acc, pt) => {
+      const p = convertCoordinate(pt, CoordFormat.Float)
+      return {
+        minLat: Math.min(acc.minLat, p.lat),
+        maxLat: Math.max(acc.maxLat, p.lat),
+        minLon: Math.min(acc.minLon, p.lon),
+        maxLon: Math.max(acc.maxLon, p.lon),
+      }
+    },
+    {
+      minLat: first.lat,
+      maxLat: first.lat,
+      minLon: first.lon,
+      maxLon: first.lon,
+    }
+  )
+  const lonSpan = maxLon - minLon
+  const crossing = lonSpan > DEGREES_PER_HALF_TURN
+  const westLon = crossing ? maxLon : minLon
+  const eastLon = crossing ? minLon : maxLon
+  const topLeft: Coordinate = {
+    lat: parseCoordComponent(maxLat, CoordKind.Lat),
+    lon: parseCoordComponent(westLon, CoordKind.Lon),
+  }
+  const topRight: Coordinate = {
+    lat: parseCoordComponent(maxLat, CoordKind.Lat),
+    lon: parseCoordComponent(eastLon, CoordKind.Lon),
+  }
+  const bottomLeft: Coordinate = {
+    lat: parseCoordComponent(minLat, CoordKind.Lat),
+    lon: parseCoordComponent(westLon, CoordKind.Lon),
+  }
+  const bottomRight: Coordinate = {
+    lat: parseCoordComponent(minLat, CoordKind.Lat),
+    lon: parseCoordComponent(eastLon, CoordKind.Lon),
+  }
+  return createBoundingBox({ topLeft, topRight, bottomLeft, bottomRight })
+}
+
+/**
+ * Center of a polygon: centroid of its bounding box. Handles anti-meridian:
+ * when the polygon crosses ±180°, longitude center is the midpoint in wrapped
+ * longitude (e.g. box 170° to -170° → center 180°).
+ *
+ * @param polygon - Closed polygon (vertices; first need not repeat at end).
+ * @returns Center as Coordinate (lat/lon in normalized form).
+ * @throws If polygon is empty.
+ */
+export const centerOfPolygon = (polygon: GeoPolygon): Coordinate => {
+  if (polygon.length === 0) {
+    throw new Error('Polygon is empty')
+  }
+  const box = boundingBoxFromPolygon(polygon)
+  const minLat = convertCoordComponent(
+    box.bottomLeft.lat,
+    CoordKind.Lat,
+    CoordFormat.Float
+  ) as number
+  const maxLat = convertCoordComponent(
+    box.topLeft.lat,
+    CoordKind.Lat,
+    CoordFormat.Float
+  ) as number
+  const leftLon = convertCoordComponent(
+    box.topLeft.lon,
+    CoordKind.Lon,
+    CoordFormat.Float
+  ) as number
+  const rightLon = convertCoordComponent(
+    box.topRight.lon,
+    CoordKind.Lon,
+    CoordFormat.Float
+  ) as number
+  const centerLat = (minLat + maxLat) / 2
+  const crossing = leftLon > rightLon
+  const centerLonRaw = crossing
+    ? (leftLon + rightLon + DEGREES_PER_TURN) / 2
+    : (leftLon + rightLon) / 2
+  const centerLon = normalizeLon(centerLonRaw)
+  return {
+    lat: parseCoordComponent(centerLat, CoordKind.Lat),
+    lon: parseCoordComponent(centerLon, CoordKind.Lon),
+  }
+}
+
+/**
+ * True if the point is inside the polygon (ray-casting). Polygon is closed implicitly.
+ * Normalizes longitudes to the first vertex so polygons crossing the anti-meridian work.
+ */
+export const isCoordinateInPolygon = (
+  point: Coordinate,
+  polygon: GeoPolygon
+): boolean => {
+  if (polygon.length < MIN_POLYGON_VERTS) {
+    return false
+  }
+  const ref = convertCoordinate(polygon[0], CoordFormat.Float)
+  const { lat: py, lon: px } = convertCoordinate(point, CoordFormat.Float)
+  const pxNorm = normalizeLon(px, ref.lon)
+  const n = polygon.length
+  const indices = Array.from({ length: n }, (_, i) => i)
+  return indices.reduce((inside, i) => {
+    const j = (i - 1 + n) % n
+    const vi = convertCoordinate(polygon[i], CoordFormat.Float)
+    const vj = convertCoordinate(polygon[j], CoordFormat.Float)
+    const xi = normalizeLon(vi.lon, ref.lon)
+    const yi = vi.lat
+    const xj = normalizeLon(vj.lon, ref.lon)
+    const yj = vj.lat
+    const intersect =
+      yi > py !== yj > py && pxNorm < ((xj - xi) * (py - yi)) / (yj - yi) + xi
+    return intersect ? !inside : inside
+  }, false)
+}
+
+/**
+ * True if the point is inside the bounding box (inclusive). Handles anti-meridian:
+ * when box crosses ±180°, inside means lon >= leftLon || lon <= rightLon.
+ */
+export const isCoordinateInBoundingBox = (
+  point: Coordinate,
+  box: BoundingBox
+): boolean => {
+  const { lat, lon } = convertCoordinate(point, CoordFormat.Float)
+  const minLat = convertCoordComponent(
+    box.bottomLeft.lat,
+    CoordKind.Lat,
+    CoordFormat.Float
+  ) as number
+  const maxLat = convertCoordComponent(
+    box.topLeft.lat,
+    CoordKind.Lat,
+    CoordFormat.Float
+  ) as number
+  const leftLon = convertCoordComponent(
+    box.topLeft.lon,
+    CoordKind.Lon,
+    CoordFormat.Float
+  ) as number
+  const rightLon = convertCoordComponent(
+    box.topRight.lon,
+    CoordKind.Lon,
+    CoordFormat.Float
+  ) as number
+  const inLat = lat >= minLat && lat <= maxLat
+  const crossing = leftLon > rightLon
+  const inLon = crossing
+    ? lon >= leftLon || lon <= rightLon
+    : lon >= leftLon && lon <= rightLon
+  return inLat && inLon
+}
+
+export const parseLat = (lat: string | number): Lat => {
+  return parseCoordComponent(lat, CoordKind.Lat) as Lat
+}
+
+export const parseLon = (lon: string | number): Lon => {
+  return parseCoordComponent(lon, CoordKind.Lon) as Lon
+}
+
+export const filterModelsWithinPolygon = (
+  models: ReadonlyArray<GeoModel>,
+  polygon: GeoPolygon
+): ReadonlyArray<GeoModel> => {
+  return models.filter(model =>
+    isCoordinateInPolygon(
+      { lat: parseLat(model.lat), lon: parseLon(model.lon) },
+      polygon
+    )
+  )
+}
